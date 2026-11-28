@@ -61,6 +61,33 @@ def test_amount_falls_back_to_supply_per_dose():
     assert rows["Keppra"]["amounts"] == {"08:00": 1}
 
 
+def test_same_med_same_slot_quantities_sum():
+    # Two doses of the same med at the same time add up in that slot, instead of
+    # the second silently overwriting the first.
+    doses = [
+        {"time": "08:00", "meds": "Keppra", "schedule_type": "weekdays", "days": WEEK, "dose_units": 1},
+        {"time": "08:00", "meds": "Keppra", "schedule_type": "weekdays", "days": WEEK, "dose_units": 2},
+    ]
+    rows = _rows_by_med(const.build_day_plan(doses, [], [], MON))
+    assert rows["Keppra"]["amounts"] == {"08:00": 3}
+
+
+def test_med_listed_twice_in_one_dose_counts_each():
+    # A medication named more than once in a single dose counts every occurrence.
+    doses = [
+        {"time": "08:00", "meds": "Paracetamol, Paracetamol", "schedule_type": "weekdays", "days": WEEK, "dose_units": 1},
+    ]
+    rows = _rows_by_med(const.build_day_plan(doses, [], [], MON))
+    assert rows["Paracetamol"]["amounts"] == {"08:00": 2}
+
+
+def test_different_slots_stay_separate_columns():
+    # Summing is per time slot only: the same med at two different times still
+    # shows as two distinct columns, not one merged number.
+    rows = _rows_by_med(const.build_day_plan(DOSES, SUPPLIES, DETAILS, MON))
+    assert rows["Marcoumar"]["amounts"] == {"08:00": 0.5, "20:00": 1}
+
+
 def test_prn_doses_are_excluded():
     plan = const.build_day_plan(DOSES, SUPPLIES, DETAILS, MON)
     assert all(r["med"] != "Tramadol" for r in plan["rows"])
