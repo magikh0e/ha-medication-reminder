@@ -111,12 +111,12 @@ async def async_setup_entry(
         MedicationSupplyNumber(entry, patient, supply, reset_time)
         for supply in supplies
     ]
-    # Amount-input number for each scheduled dose that opted into "ask for amount
-    # when marking"; the mark reads it to decrement by the amount actually taken.
+    # Amount-input number for each dose (scheduled or as-needed) that opted into
+    # "ask for amount when marking"; the mark reads it to decrement by the amount
+    # actually taken. PRN doses honour it the same way a scheduled dose does: the
+    # dose switch's mark path reads this number regardless of schedule type.
     for dose in entry.options.get(CONF_DOSES, []):
         if not dose.get(CONF_ASK_UNITS):
-            continue
-        if (dose.get(CONF_SCHEDULE_TYPE) or "") == SCHEDULE_PRN:
             continue
         entities.append(
             MedicationDoseAmountNumber(
@@ -564,7 +564,11 @@ class MedicationDoseAmountNumber(RestoreEntity, NumberEntity):
         self._attr_native_unit_of_measurement = unit or None
         # Start at the dose's configured amount if it has one, else one unit.
         self._value = float(dose.get(CONF_DOSE_UNITS) or 0) or 1.0
-        self._attr_name = f"{self._meds} amount ({self._time})"
+        # A PRN dose has no meaningful clock time, so label it "(as needed)" to
+        # match the dose switch's own naming instead of showing a blank/00:00 time.
+        is_prn = (dose.get(CONF_SCHEDULE_TYPE) or "") == SCHEDULE_PRN
+        when = "as needed" if is_prn else self._time
+        self._attr_name = f"{self._meds} amount ({when})"
         self._attr_unique_id = (
             f"{entry.entry_id}_amount_{slugify(self._time + '_' + self._meds)}"
         )
