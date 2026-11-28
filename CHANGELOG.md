@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.2] - 2026-11-28
+### Added
+- Turkish (tr) translation. The integration's configuration screens are now available in Turkish, joining German, Dutch, and Swedish at full coverage. Home Assistant shows them when your language is set to Turkish. (Contributed by GitHub user P1LOTRX, #68.)
+
+### Fixed
+- An as-needed (PRN) dose set to ask for the amount when marking now gets its amount control. If you turned on "Ask for amount when marking" for a PRN medication, the dose stored the setting but no amount field was ever created, so you could not adjust the quantity at mark time and the supply came down by the dose's configured amount rather than what you actually took. PRN doses now get the same amount control that scheduled doses already had: set it to the amount you are about to take before you mark the dose given, and the stock decreases by that amount. The amount field also carries the medication's unit, so a dose measured by weight or volume reads in that unit instead of a bare number. (Reported by GitHub user masasin, #71.)
+
 ## [0.48.1] - 2026-11-17
 ### Added
 - The bundled dashboards now show how many prescription refills are left for each tracked supply. A new read-only **Prescription refills** card sits under **Supplies on hand** on the single-card, sections, and two-column layouts, and the figure is added to the supply line on the admin layout. It auto-discovers your supplies, stays hidden unless a supply has refills configured, and flags the last fill when refills run out, so you can see refills at a glance without opening the supply's settings. Re-paste (or re-import) your dashboard to pick it up. (Requested by GitHub user conundrum89, #65.)
