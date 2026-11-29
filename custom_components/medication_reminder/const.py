@@ -872,7 +872,10 @@ def build_day_plan(doses, supplies, details, on_date):
          "rows": [{"med", "prescribed_for", "schedule", "amounts": {time: qty}}]}
 
     ``qty`` is the dose's own amount when set, else the medication's supply
-    per-dose amount, else 1. Rows are sorted by medication, columns by time. All
+    per-dose amount, else 1. Quantities for the same medication in the same time
+    slot are added together, so two doses that land on one time, or a medication
+    listed more than once, count every occurrence rather than the last one
+    overwriting the rest. Rows are sorted by medication, columns by time. All
     inputs are the stored option lists (doses / supplies / medication details);
     pure, so it is computed in the integration and handed to the dashboard.
     """
@@ -914,7 +917,7 @@ def build_day_plan(doses, supplies, details, on_date):
                 },
             )
             row["cadences"].add(cadence)
-            row["amounts"][time] = qty
+            row["amounts"][time] = row["amounts"].get(time, 0) + qty
             times.add(time)
     result_rows = [
         {
