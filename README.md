@@ -34,6 +34,8 @@ as-needed/PRN tools, and the extra sensors and calendar).
 
 Questions, setup help, or want to show off your setup? Come to [Discussions](https://github.com/magikh0e/ha-medication-reminder/discussions). Bugs and feature requests belong in [Issues](https://github.com/magikh0e/ha-medication-reminder/issues/new/choose).
 
+**Wiki:** the [project wiki](https://github.com/magikh0e/ha-medication-reminder/wiki) is the companion reference, with [Troubleshooting](https://github.com/magikh0e/ha-medication-reminder/wiki/Troubleshooting), [Recipes](https://github.com/magikh0e/ha-medication-reminder/wiki/Recipes), and a full [entity](https://github.com/magikh0e/ha-medication-reminder/wiki/Entities), [service and event](https://github.com/magikh0e/ha-medication-reminder/wiki/Services-and-events), and [blueprint](https://github.com/magikh0e/ha-medication-reminder/wiki/Blueprints) reference.
+
 ## Highlights
 
 - **Pets and people, all in the UI.** Add patients and their dose schedule from Settings, no YAML; entities auto-create per patient and survive restarts.
