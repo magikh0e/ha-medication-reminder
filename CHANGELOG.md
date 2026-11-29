@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.3] - 2026-11-28
+### Fixed
+- The pill-box plan view no longer undercounts a medication that falls in the same time slot more than once. The plan builder was replacing a slot's quantity instead of adding to it, so a medication listed twice in one dose, or taken as two doses at the same time, showed a single unit in that slot rather than the combined total. Quantities for the same medication in the same time slot now add up, while the same medication at different times still shows as separate columns. (Reported by GitHub user JelleKoster in discussion #62.)
+
 ## [0.48.2] - 2026-11-28
 ### Added
 - Turkish (tr) translation. The integration's configuration screens are now available in Turkish, joining German, Dutch, and Swedish at full coverage. Home Assistant shows them when your language is set to Turkish. (Contributed by GitHub user P1LOTRX, #68.)
