@@ -542,9 +542,8 @@ schedule). Each tracked medication then gets:
   created for an **as-needed (PRN)** dose that sets a minimum interval and/or a
   daily cap. **Red when another dose now would be too soon** (within the minimum
   hours since the last log) or over the daily cap; otherwise off. It warns, never
-  blocks. Attributes: `too_soon`, `over_cap`, `next_allowed` (when it is safe
-  again), `last_taken`, `doses_today`, `remaining_today`, `min_interval_hours`,
-  `max_per_day`.
+  blocks. Its attributes say why (`too_soon`, `over_cap`), when it is safe again
+  (`next_allowed`), and the running counts behind that call.
 - `binary_sensor.<patient>_supplies_low` (device class `problem`) - **red when any
   of that patient's supplies reaches its threshold, or a tracked prescription runs
   out of refills**, with a `low` list of which medications are short and a
@@ -560,8 +559,8 @@ notify target for anything low.
 
 ## How marking works (the contract)
 
-- The integration publishes `switch.*` entities carrying `patient` / `patient_type` / `dose_time` / `medications` / `dose_units` / `days` / `schedule_type` / `interval_days` / `anchor_date` / `cycle_on` / `cycle_off` / `month_days` / `scheduled_today` / `skipped` / `skipped_today` / `snooze_until` / `paused` / `ask_units` / `marked_units` / `notify_service` / `nag_minutes` / `nag_interval` / `time_format` / `given_at` attributes (a dose is only reminded, counted, or flagged overdue when `scheduled_today` is true, which respects day-of-week, every-N-days, on/off-cycle, and monthly schedules). Per patient it also publishes two binary sensors:
-  - `binary_sensor.<patient>_all_doses_given` (patient-type icon) - on when all of that patient's doses are **handled** today (given or skipped), with `total` / `given` / `skipped` / `skipped_doses` / `remaining` / `pending` attributes.
+- The integration publishes a `switch.*` entity per dose, carrying its schedule, state, and routing as attributes (`scheduled_today`, `notify_service`, `nag_minutes` / `nag_interval`, `skipped_today`, `snooze_until`, `paused`, and the rest; the [wiki entity reference](https://github.com/magikh0e/ha-medication-reminder/wiki/Entities) lists every one). A dose is only reminded, counted, or flagged overdue when `scheduled_today` is true, which respects day-of-week, every-N-days, on/off-cycle, and monthly schedules. Per patient it also publishes two binary sensors:
+  - `binary_sensor.<patient>_all_doses_given` (patient-type icon) - on when all of that patient's doses are **handled** today (given or skipped), exposing `given` / `skipped` / `remaining` and related counts as attributes.
   - `binary_sensor.<patient>_needs_attention` (device class `problem`) - **red when a dose is overdue** (past its time by the nag window and still not given or skipped), green when all is well. It re-evaluates on a 60-second timer so it trips on elapsed time alone, and fails safe toward "problem". Attributes: `overdue` / `overdue_count`.
 - It also publishes `sensor.<patient>_next_dose` (timestamp of the next upcoming dose, with the medications as an attribute) and `calendar.<patient>_medication` (the schedule as calendar events). The entry offers **downloadable diagnostics** on its device page, and raises a **Repairs** warning if a tracked supply's medication matches no dose (so it would never decrement).
 - `sensor.<patient>_medications` lists every medication the patient takes (gathered from their doses). Its state is the count of distinct medications; its `medications` attribute holds each one's optional detail (full name, strength, brand, prescribed-for, dosage) and its `summary` attribute is a ready-to-share "current medications" list. Add detail in **Configure, Medication detail** (it does not change the dose's short name).
