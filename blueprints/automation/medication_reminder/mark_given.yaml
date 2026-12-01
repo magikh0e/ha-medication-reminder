@@ -70,7 +70,7 @@ variables:
   # The grouped-reminder tag for this dose's (patient, time) slot, so a grouped
   # notification clears too when one of its doses is handled.
   gtag: >-
-    {{ ('med_grp_' ~ (state_attr(ent, 'patient') or '') ~ '_' ~ (state_attr(ent, 'dose_time') or '')) | replace(' ', '_') | replace(':', '') }}
+    {{ 'med_grp_' ~ (((state_attr(ent, 'patient') or '') ~ '_' ~ (state_attr(ent, 'dose_time') or '')) | replace(' ', '_') | replace(':', '') | md5) }}
   is_give_button: >-
     {{ trigger.id == 'notif' and trigger.event.data.action is defined
        and trigger.event.data.action.startswith('MED_GIVEN_') }}
@@ -104,12 +104,12 @@ action:
     data:
       message: "clear_notification"
       data:
-        tag: "med_{{ oid }}"
+        tag: "med_{{ oid | md5 }}"
   - action: "notify.{{ notify_service }}"
     data:
       message: "clear_notification"
       data:
-        tag: "med_missed_{{ oid }}"
+        tag: "med_missed_{{ oid | md5 }}"
   # Clear the grouped reminder for this dose's slot too (a no-op if there is none).
   - action: "notify.{{ notify_service }}"
     data:

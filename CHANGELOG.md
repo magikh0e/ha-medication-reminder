@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.4] - 2026-12-01
+### Fixed
+- Reminder notifications no longer silently fail to arrive on iPhone for a dose with a long medication list. The notification blueprints tag each reminder with a value built from the dose's full entity id, and on iOS Home Assistant sends that tag as the APNs `apns-collapse-id` header, which Apple caps at 64 bytes. A dose that groups several medications (or has long names) produced a tag over that limit, so the whole notification was rejected and the iPhone got no reminder at all; Android was unaffected. Every notification tag is now hashed to a short fixed length, well under the limit, while staying stable per dose so reminders still group and clear correctly. **Re-import the blueprints** (Settings, Automations & Scenes, Blueprints, the three-dot menu, Re-import) to pick up the fix. (Reported by GitHub user fcr1993, #75.)
+
+### Changed
+- The README now links the project wiki, a companion reference with troubleshooting, recipes, and the full entity, service, and blueprint docs, and its long per-entity attribute lists were trimmed in favour of that reference.
+
 ## [0.48.3] - 2026-11-28
 ### Fixed
 - The pill-box plan view no longer undercounts a medication that falls in the same time slot more than once. The plan builder was replacing a slot's quantity instead of adding to it, so a medication listed twice in one dose, or taken as two doses at the same time, showed a single unit in that slot rather than the combined total. Quantities for the same medication in the same time slot now add up, while the same medication at different times still shows as separate columns. (Reported by GitHub user JelleKoster in discussion #62.)
