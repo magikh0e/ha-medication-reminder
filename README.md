@@ -144,6 +144,8 @@ blueprint itself changed.
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/low_supply.yaml`
 - Un-mark alert (optional):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/unmark_alert.yaml`
+- Auto-mark scheduled doses as taken (optional; for supply tracking without tapping each dose, it marks every scheduled dose given at its time, which turns the adherence signals off for those doses):
+  `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/auto_mark.yaml`
 
 **Or copy the YAML.** Paste the automations from
 [`companion-automations.yaml`](companion-automations.yaml) into your
@@ -151,7 +153,8 @@ blueprint itself changed.
 
 > **Which file goes where (important).** The blueprint files listed above
 > (`medication_reminders.yaml`, `mark_given.yaml`, `early_dose.yaml`,
-> `low_supply.yaml`, `unmark_alert.yaml`) use Home Assistant's `!input` tag and
+> `low_supply.yaml`, `unmark_alert.yaml`, `auto_mark.yaml`) use Home Assistant's
+> `!input` tag and
 > **only work when imported by URL** (the blueprint step above). If you paste
 > their contents into `automations.yaml`, `configuration.yaml`, or a YAML editor,
 > you get a parse error like **`unknown scalar tag !`** / "could not determine a

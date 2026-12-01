@@ -1,0 +1,88 @@
+blueprint:
+  name: Medication Reminder - auto-mark doses as taken
+  description: >
+    For supply-tracking setups where you do not want to tap each dose. At each
+    scheduled dose's time, this automatically marks that dose given, so the
+    supply decrements on schedule without any manual action. It finds the dose
+    switches by the integration's own attributes, so adding a medication needs
+    no edit here.
+
+    Trade-off to understand before using it: an auto-marked dose always counts as
+    taken, so the adherence signals stop meaning anything for those doses.
+    "Needs attention" / overdue never trips, "all doses given" is always
+    satisfied, and the adherence streak counts them whether or not they were
+    actually taken. Use this when you want supply tracking with reminders
+    effectively off, not when you rely on adherence. A dose you have already
+    skipped for the day, or paused, is left alone, and so is anything not
+    scheduled today.
+
+    As-needed (PRN) and relative/interval doses are never auto-marked: PRN has no
+    schedule to key off, and a relative dose is timed from when you actually take
+    the previous one, so auto-marking would defeat it. Mark those yourself.
+  domain: automation
+  author: magikh0e
+  source_url: https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/auto_mark.yaml
+  input:
+    patients:
+      name: Patients to auto-mark
+      description: >
+        Comma-separated patient names whose scheduled doses should auto-mark,
+        spelled exactly as the integration shows them (for example "Alice, Bob").
+        Leave blank to auto-mark every patient's scheduled doses.
+      default: ""
+      selector:
+        text:
+    grace_minutes:
+      name: Grace period (minutes)
+      description: >
+        How long after a dose's scheduled time to wait before auto-marking it,
+        which leaves you a chance to mark it yourself first. 0 marks it right at
+        the scheduled time.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 240
+          step: 1
+          unit_of_measurement: minutes
+          mode: box
+
+mode: single
+max_exceeded: silent
+
+trigger:
+  - platform: time_pattern
+    minutes: "/1"
+
+variables:
+  patients_raw: !input patients
+  grace: !input grace_minutes
+  # Patient names to limit to; empty list means "every patient".
+  wanted: >-
+    {{ (patients_raw or '').split(',') | map('trim') | reject('equalto', '') | list }}
+
+action:
+  - variables:
+      # Every scheduled dose that is due now, not already handled, and in scope.
+      due: >-
+        {% set ns = namespace(l=[]) %}
+        {% for s in states.switch | selectattr('attributes.medications', 'defined') | list %}
+          {% set a = s.attributes %}
+          {% if s.state == 'off'
+                and a.get('scheduled_today')
+                and (a.get('schedule_type') not in ['prn', 'relative'])
+                and not a.get('skipped_today')
+                and not a.get('paused')
+                and a.get('dose_time')
+                and (wanted | length == 0 or a.get('patient') in wanted)
+                and now() >= (today_at(a.get('dose_time')) + timedelta(minutes=grace | int(0))) %}
+            {% set ns.l = ns.l + [s.entity_id] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.l }}
+  - repeat:
+      for_each: "{{ due }}"
+      sequence:
+        - action: switch.turn_on
+          target:
+            entity_id: "{{ repeat.item }}"
