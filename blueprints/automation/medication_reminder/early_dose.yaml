@@ -71,7 +71,7 @@ action:
               title: "⚠️ Given early: {{ patient }}"
               message: "{{ patient }}'s {{ clock }} dose ({{ meds }}) was marked given {{ mins_early }} min early. Was that on purpose?"
               data: >-
-                {{ {"tag": "med_early_" ~ oid,
+                {{ {"tag": "med_early_" ~ (oid | md5),
                     "actions": [{"action": "MED_UNDO_" ~ oid, "title": "↩️ No, undo it"},
                                 {"action": "MED_KEEP_" ~ oid, "title": "✅ Yes, intended"}]}
                    | combine(nav) }}
@@ -91,7 +91,7 @@ action:
             data:
               message: "clear_notification"
               data:
-                tag: "med_early_{{ oid }}"
+                tag: "med_early_{{ oid | md5 }}"
       # 3. "Intended" tapped -> just clear the warning.
       - conditions:
           - "{{ trigger.id == 'button' }}"
@@ -105,5 +105,5 @@ action:
             data:
               message: "clear_notification"
               data:
-                tag: "med_early_{{ oid }}"
+                tag: "med_early_{{ oid | md5 }}"
 mode: parallel

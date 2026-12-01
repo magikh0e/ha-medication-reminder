@@ -147,7 +147,7 @@ action:
             group_n: "{{ slot_reminder | length }}"
             is_rep: "{{ slot_reminder and oid == slot_reminder[0] }}"
             slot_meds: "{{ slot_reminder | map('regex_replace', '^', 'switch.') | map('state_attr', 'medications') | list | join('; ') }}"
-            gtag: "{{ ('med_grp_' ~ patient ~ '_' ~ dtime) | replace(' ', '_') | replace(':', '') }}"
+            gtag: "{{ 'med_grp_' ~ ((patient ~ '_' ~ dtime) | replace(' ', '_') | replace(':', '') | md5) }}"
             # Notification action buttons. Strict mode leaves only Mark given, so
             # the reminder can only be cleared by taking the dose; otherwise the
             # full Mark given / Remind me later / Skip today set.
@@ -169,7 +169,7 @@ action:
                     title: "💊 {{ patient }} ({{ clock }})"
                     message: "Give {{ patient }}'s medication: {{ meds }}. Has it been given?"
                     data: >-
-                      {{ {"tag": "med_" ~ oid, "actions": actions} | combine(nav) }}
+                      {{ {"tag": "med_" ~ (oid | md5), "actions": actions} | combine(nav) }}
             # Reminder, grouped: several doses due in the slot. One message from
             # the slot's first dose; tap it to open the dashboard and act there.
             - conditions:
@@ -189,13 +189,13 @@ action:
                 # Android reads channel/importance.
                 - variables:
                     missed_data: >-
-                      {{ ({"tag": "med_missed_" ~ oid, "priority": "high", "ttl": 0,
+                      {{ ({"tag": "med_missed_" ~ (oid | md5), "priority": "high", "ttl": 0,
                           "channel": "Medication critical", "importance": "high",
                           "push": {"interruption-level": "critical",
                                    "sound": {"name": "default", "critical": 1, "volume": 1.0}},
                           "actions": actions}
                          if critical_missed else
-                         {"tag": "med_missed_" ~ oid, "priority": "high", "ttl": 0,
+                         {"tag": "med_missed_" ~ (oid | md5), "priority": "high", "ttl": 0,
                           "push": {"interruption-level": "time-sensitive"},
                           "actions": actions}) | combine(nav) }}
                 - action: "notify.{{ notify_service }}"

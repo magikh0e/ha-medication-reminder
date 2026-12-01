@@ -56,5 +56,5 @@ action:
             title: "💊 Refill soon: {{ patient }}"
             message: "Low medication supply for {{ patient }}: {{ low }}."
             data: >-
-              {{ {"tag": "med_supply_" ~ oid} | combine(nav) }}
+              {{ {"tag": "med_supply_" ~ (oid | md5)} | combine(nav) }}
 mode: single
