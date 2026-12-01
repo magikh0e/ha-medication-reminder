@@ -386,13 +386,33 @@ class SuppliesLowBinarySensor(BinarySensorEntity):
             except (ValueError, TypeError):
                 return state.state
 
+        low_list = [f"{s.attributes.get('medication')}: {_left(s)} left" for s in low]
+        out_list = [s.attributes.get("medication") for s in out]
+
+        # A single readable line naming what needs attention, so a dashboard
+        # markdown card or an external display can show the cause without having
+        # to template the lists below. Reads "All supplies OK" when nothing is
+        # low, matching the sensor being off.
+        parts = []
+        if low:
+            parts.append(
+                "Low: "
+                + ", ".join(
+                    f"{s.attributes.get('medication')} ({_left(s)} left)" for s in low
+                )
+            )
+        if out_list:
+            parts.append("Out of refills: " + ", ".join(out_list))
+        reason = ". ".join(parts) + "." if parts else "All supplies OK"
+
         return {
             "patient": self._patient,
             "notify_service": self._notify,
+            "reason": reason,
             "low_count": len(low),
-            "low": [f"{s.attributes.get('medication')}: {_left(s)} left" for s in low],
+            "low": low_list,
             "refills_out_count": len(out),
-            "refills_out": [s.attributes.get("medication") for s in out],
+            "refills_out": out_list,
         }
 
     async def async_added_to_hass(self) -> None:
