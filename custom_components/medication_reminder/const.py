@@ -815,20 +815,19 @@ def prune_window(timestamps, window_hours, now):
     return sorted(t for t in timestamps if t is not None and t > cutoff)
 
 
-def next_window_slot(timestamps, window_hours, max_per_day, now):
-    """When the rolling window next drops below the cap (a slot frees), or None.
+def next_window_reset(timestamps, window_hours, now):
+    """When the rolling window next rolls forward, or None.
 
-    None when there is no window, no cap, or the window is already under the
-    cap. When at or over the cap, it is the moment the oldest dose that has to
-    expire ages out: that dose's time plus the window length.
+    The oldest dose still inside the window ages out one window-length after it
+    was taken, and the in-window count drops by one at that moment (so a capped
+    guard frees a slot and `remaining` ticks up). That is the oldest in-window
+    timestamp plus the window length. None when there is no window or nothing is
+    currently inside it.
     """
-    if not window_hours or window_hours <= 0 or not max_per_day:
+    inwin = prune_window(timestamps, window_hours, now)
+    if not inwin:
         return None
-    cutoff = now - timedelta(hours=window_hours)
-    inwin = sorted(t for t in timestamps if t is not None and t > cutoff)
-    if len(inwin) < max_per_day:
-        return None
-    return inwin[len(inwin) - max_per_day] + timedelta(hours=window_hours)
+    return inwin[0] + timedelta(hours=window_hours)
 
 
 def medication_summary_line(med):

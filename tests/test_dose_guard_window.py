@@ -3,7 +3,7 @@
 const.py has no Home Assistant imports, so (like test_refills.py) we load it in
 isolation and test the pure window helpers without needing HA: how many doses
 count inside a trailing window, pruning the aged-out ones, and when the window
-next drops below the cap.
+next rolls forward.
 """
 
 import importlib.util
@@ -62,31 +62,32 @@ def test_prune_window_of_zero_is_empty():
     assert const.prune_window([ago(1)], 0, NOW) == []
 
 
-# --- next_window_slot ------------------------------------------------------
+# --- next_window_reset -----------------------------------------------------
 
 
-def test_no_slot_time_when_under_cap():
-    assert const.next_window_slot([ago(1), ago(2)], 24, 3, NOW) is None
-
-
-def test_slot_frees_when_oldest_in_window_ages_out():
-    # At cap (3 of 3) with the oldest 10h ago: a slot opens 24h after that dose.
+def test_reset_is_oldest_in_window_plus_window():
+    # The oldest in-window dose (10h ago) ages out 24h after it was taken, and
+    # the count drops a notch then.
     ts = [ago(1), ago(5), ago(10)]
-    assert const.next_window_slot(ts, 24, 3, NOW) == ago(10) + timedelta(hours=24)
+    assert const.next_window_reset(ts, 24, NOW) == ago(10) + timedelta(hours=24)
 
 
-def test_over_cap_uses_the_right_dose_to_expire():
-    # 4 in-window, cap 3: the window drops to 2 (below cap) only after the 2nd
-    # oldest expires, so the slot time keys off inwin[len-cap] = inwin[1].
-    ts = [ago(2), ago(6), ago(9), ago(12)]  # sorted: 12,9,6,2 ago
-    # len 4, cap 3 -> index 1 of sorted ascending = ago(9)
-    assert const.next_window_slot(ts, 24, 3, NOW) == ago(9) + timedelta(hours=24)
+def test_reset_is_shown_even_under_cap():
+    # masasin's case: one dose in the window, nowhere near any cap, still reports
+    # when that dose ages out. The cap is not this helper's concern.
+    assert const.next_window_reset([ago(5)], 24, NOW) == ago(5) + timedelta(hours=24)
 
 
-def test_no_slot_without_window_or_cap():
-    ts = [ago(1), ago(2), ago(3)]
-    assert const.next_window_slot(ts, 0, 3, NOW) is None
-    assert const.next_window_slot(ts, 24, 0, NOW) is None
+def test_reset_ignores_aged_out_doses():
+    # The 25h-ago dose is already gone; the oldest that still counts is 10h ago.
+    ts = [ago(1), ago(25), ago(10)]
+    assert const.next_window_reset(ts, 24, NOW) == ago(10) + timedelta(hours=24)
+
+
+def test_reset_is_none_when_window_empty_or_unset():
+    assert const.next_window_reset([], 24, NOW) is None
+    assert const.next_window_reset([ago(25)], 24, NOW) is None  # all aged out
+    assert const.next_window_reset([ago(1)], 0, NOW) is None  # no window
 
 
 def test_cap_window_hours_accessor_is_safe():

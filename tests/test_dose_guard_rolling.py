@@ -27,7 +27,14 @@ def modules():
 def make_guard(modules, *, min_interval=0, max_per_day=2, cap_window=24):
     entry = SimpleNamespace(entry_id="e")
     return modules.binary_sensor.DoseGuardBinarySensor(
-        entry, "Alice", "08:00", "Aspirin", min_interval, max_per_day, "00:01", cap_window
+        entry,
+        "Alice",
+        "08:00",
+        "Aspirin",
+        min_interval,
+        max_per_day,
+        "00:01",
+        cap_window,
     )
 
 
@@ -55,7 +62,10 @@ def test_rolling_cap_trips_within_window(modules):
     assert a["over_cap"] is True
     assert a["cap_window_hours"] == 24
     # a slot frees 24h after the oldest in-window dose
-    assert a["next_reset"] == (BASE - timedelta(hours=20) + timedelta(hours=24)).isoformat()
+    assert (
+        a["next_reset"]
+        == (BASE - timedelta(hours=20) + timedelta(hours=24)).isoformat()
+    )
     assert a["period"] is None
 
 
@@ -70,7 +80,10 @@ def test_rolling_window_clears_as_doses_age_out(modules):
     a = guard.extra_state_attributes
     assert a["doses_today"] == 1
     assert a["remaining_today"] == 1
-    assert a["next_reset"] is None
+    # the surviving dose (2h before BASE) still ages out one window later
+    assert (
+        a["next_reset"] == (BASE - timedelta(hours=2) + timedelta(hours=24)).isoformat()
+    )
 
 
 def test_minimum_interval_still_applies_in_rolling_mode(modules):
@@ -79,7 +92,10 @@ def test_minimum_interval_still_applies_in_rolling_mode(modules):
     assert guard.is_on is True  # 1h < 4h interval
     a = guard.extra_state_attributes
     assert a["too_soon"] is True
-    assert a["next_allowed"] == (BASE - timedelta(hours=1) + timedelta(hours=4)).isoformat()
+    assert (
+        a["next_allowed"]
+        == (BASE - timedelta(hours=1) + timedelta(hours=4)).isoformat()
+    )
     modules.clock.now = lambda: BASE + timedelta(hours=4)
     assert guard.is_on is False
 

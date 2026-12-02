@@ -550,7 +550,7 @@ schedule). Each tracked medication then gets:
   per day by default; set a **cap window (hours)** on the dose to count it over a
   rolling window instead ("no more than the cap in any N hours", e.g. 24), in
   which case the guard also exposes `cap_window_hours` and `next_reset` (when the
-  window next frees a slot).
+  oldest dose in the window ages out, so the count drops and a slot frees).
 - `binary_sensor.<patient>_supplies_low` (device class `problem`) - **red when any
   of that patient's supplies reaches its threshold, or a tracked prescription runs
   out of refills**, with a `low` list of which medications are short and a

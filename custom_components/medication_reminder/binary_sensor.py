@@ -54,7 +54,7 @@ from .const import (
     is_due,
     med_day,
     next_dose_allowed,
-    next_window_slot,
+    next_window_reset,
     prune_window,
     reset_hms,
 )
@@ -537,12 +537,10 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         # In rolling mode "doses_today"/"remaining_today" above already carry the
         # window count; add the window specifics and drop the daily period.
         if self._rolling:
-            slot = next_window_slot(
-                self._timestamps, self._cap_window, self._max_per_day, now
-            )
+            reset = next_window_reset(self._timestamps, self._cap_window, now)
             attrs["period"] = None
             attrs["cap_window_hours"] = self._cap_window
-            attrs["next_reset"] = slot.isoformat() if slot else None
+            attrs["next_reset"] = reset.isoformat() if reset else None
             attrs["window_log"] = [t.isoformat() for t in self._timestamps]
         return attrs
 
