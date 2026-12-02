@@ -40,7 +40,7 @@ Questions, setup help, or want to show off your setup? Come to [Discussions](htt
 
 - **Pets and people, all in the UI.** Add patients and their dose schedule from Settings, no YAML; entities auto-create per patient and survive restarts.
 - **Flexible scheduling.** Each dose daily, on specific days of the week, every N days, an on/off cycle (e.g. 21 on / 7 off), specific days of the month, a relative/interval chain (several a day, each timed from when you actually took the last, e.g. every 6 hours from your first dose), or as-needed (PRN, no reminders), in 12h or 24h. Add an optional **start date** and **end date** to run a fixed-length course (e.g. a 7-day antibiotic) that begins and stops on its own, or give one dose **several times a day** in a single step and it splits into separate timed doses.
-- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. Optional **over-dose guard**: set a minimum interval and/or a daily cap, and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
+- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. Optional **over-dose guard**: set a minimum interval and/or a cap (counted per day, or over a rolling window of N hours), and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
 - **Partial dose marking.** For a dose that groups several meds, mark it given while flagging one or more meds as skipped, so the skipped med's supply is not counted and the skip shows in history. No need to split a sometimes-missing med into its own dose. Use the `mark_given` service, or turn on optional per-med "skip" buttons that put it one tap away on the dashboard.
 - **Skip a dose for the day.** Intentionally skipping today's dose? A "Skip today" button on the reminder (and the `skip_today` service) clears it for the day: reminders and missed-dose nagging stop, but it is not counted as taken and no supply comes off. It resets at the daily reset, shows in history, and the status panel treats it as handled rather than overdue.
 - **Snooze a reminder.** Cannot take it this second? A "Remind me later" button on the reminder (and the `snooze` service) defers it by a configurable delay (default 30 min), then reminds again once if the dose is still not handled. The missed-dose escalation is deferred, not cancelled, so a snoozed-then-forgotten dose still escalates.
@@ -543,10 +543,14 @@ schedule). Each tracked medication then gets:
   window rolls forward on its own so old days drop off. Restart-safe.
 - `binary_sensor.<patient>_<med>_dose_guard` (device class `problem`) - only
   created for an **as-needed (PRN)** dose that sets a minimum interval and/or a
-  daily cap. **Red when another dose now would be too soon** (within the minimum
-  hours since the last log) or over the daily cap; otherwise off. It warns, never
+  cap. **Red when another dose now would be too soon** (within the minimum
+  hours since the last log) or over the cap; otherwise off. It warns, never
   blocks. Its attributes say why (`too_soon`, `over_cap`), when it is safe again
-  (`next_allowed`), and the running counts behind that call.
+  (`next_allowed`), and the running counts behind that call. The cap is counted
+  per day by default; set a **cap window (hours)** on the dose to count it over a
+  rolling window instead ("no more than the cap in any N hours", e.g. 24), in
+  which case the guard also exposes `cap_window_hours` and `next_reset` (when the
+  window next frees a slot).
 - `binary_sensor.<patient>_supplies_low` (device class `problem`) - **red when any
   of that patient's supplies reaches its threshold, or a tracked prescription runs
   out of refills**, with a `low` list of which medications are short and a

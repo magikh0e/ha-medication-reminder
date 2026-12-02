@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_ANCHOR_DATE,
+    CONF_CAP_WINDOW_HOURS,
     CONF_CYCLE_OFF,
     CONF_ASK_UNITS,
     CONF_CYCLE_ON,
@@ -68,6 +69,7 @@ from .const import (
     DEFAULT_DAYS,
     DEFAULT_DOSE_UNITS,
     DEFAULT_INTERVAL_DAYS,
+    DEFAULT_CAP_WINDOW_HOURS,
     DEFAULT_MAX_PER_DAY,
     DEFAULT_MIN_INTERVAL_HOURS,
     DEFAULT_MONTH_DAYS,
@@ -278,6 +280,20 @@ def _max_per_day_selector() -> selector.NumberSelector:
             step=1,
             mode=selector.NumberSelectorMode.BOX,
             unit_of_measurement="doses",
+        )
+    )
+
+
+def _cap_window_selector() -> selector.NumberSelector:
+    """How the cap is measured: 0 counts per day (reset time), a positive value
+    counts over a rolling window of that many hours instead."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=168,
+            step=1,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="hours",
         )
     )
 
@@ -540,6 +556,9 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             dose[CONF_MAX_PER_DAY] = int(
                 user_input.get(CONF_MAX_PER_DAY, DEFAULT_MAX_PER_DAY)
             )
+            dose[CONF_CAP_WINDOW_HOURS] = int(
+                user_input.get(CONF_CAP_WINDOW_HOURS, DEFAULT_CAP_WINDOW_HOURS)
+            )
         else:
             dose[CONF_DAYS] = user_input.get(CONF_DAYS) or list(DEFAULT_DAYS)
         # Start date (anchor): honoured as a universal "no reminders before this
@@ -655,6 +674,10 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                 CONF_MAX_PER_DAY,
                 default=int(_val(CONF_MAX_PER_DAY, DEFAULT_MAX_PER_DAY)),
             ): _max_per_day_selector(),
+            vol.Optional(
+                CONF_CAP_WINDOW_HOURS,
+                default=int(_val(CONF_CAP_WINDOW_HOURS, DEFAULT_CAP_WINDOW_HOURS)),
+            ): _cap_window_selector(),
             vol.Optional(
                 CONF_DOSE_UNITS,
                 default=float(_val(CONF_DOSE_UNITS, DEFAULT_DOSE_UNITS)),

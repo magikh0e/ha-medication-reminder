@@ -67,6 +67,13 @@ CONF_MIN_INTERVAL_HOURS = "min_interval_hours"
 CONF_MAX_PER_DAY = "max_per_day"
 DEFAULT_MIN_INTERVAL_HOURS = 0
 DEFAULT_MAX_PER_DAY = 0
+# How the daily cap is measured. 0 (the default) counts doses since the daily
+# reset time, as it always has. A positive value counts them over a rolling
+# window of that many hours instead, so the cap is "no more than max in any N
+# hours" rather than "per calendar day". Only affects the cap; the minimum
+# interval is unchanged.
+CONF_CAP_WINDOW_HOURS = "cap_window_hours"
+DEFAULT_CAP_WINDOW_HOURS = 0
 
 # Optional per-dose consumption override: units this specific dose takes from the
 # medication's supply. 0 = use the supply's default "units consumed per dose".
@@ -772,8 +779,56 @@ def dose_too_soon(last_taken, min_interval_hours, now):
 
 
 def dose_over_cap(doses_today, max_per_day):
-    """Whether the daily cap has already been reached."""
+    """Whether the cap has already been reached (daily count or window count)."""
     return bool(max_per_day and doses_today >= max_per_day)
+
+
+def dose_cap_window_hours(data):
+    """Rolling window in hours for the as-needed dose cap (0 = daily reset)."""
+    try:
+        return max(int(data.get(CONF_CAP_WINDOW_HOURS) or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def doses_in_window(timestamps, window_hours, now):
+    """How many of `timestamps` fall within the trailing `window_hours` from now.
+
+    A dose exactly `window_hours` old has just aged out, so the window is the
+    half-open interval (now - window_hours, now].
+    """
+    if not window_hours or window_hours <= 0:
+        return 0
+    cutoff = now - timedelta(hours=window_hours)
+    return sum(1 for t in timestamps if t is not None and t > cutoff)
+
+
+def prune_window(timestamps, window_hours, now):
+    """The timestamps still inside the trailing window, oldest first.
+
+    Drops anything that has aged out, so the kept list is exactly what counts
+    toward the cap. Returns a new sorted list; bad entries are discarded.
+    """
+    if not window_hours or window_hours <= 0:
+        return []
+    cutoff = now - timedelta(hours=window_hours)
+    return sorted(t for t in timestamps if t is not None and t > cutoff)
+
+
+def next_window_slot(timestamps, window_hours, max_per_day, now):
+    """When the rolling window next drops below the cap (a slot frees), or None.
+
+    None when there is no window, no cap, or the window is already under the
+    cap. When at or over the cap, it is the moment the oldest dose that has to
+    expire ages out: that dose's time plus the window length.
+    """
+    if not window_hours or window_hours <= 0 or not max_per_day:
+        return None
+    cutoff = now - timedelta(hours=window_hours)
+    inwin = sorted(t for t in timestamps if t is not None and t > cutoff)
+    if len(inwin) < max_per_day:
+        return None
+    return inwin[len(inwin) - max_per_day] + timedelta(hours=window_hours)
 
 
 def medication_summary_line(med):

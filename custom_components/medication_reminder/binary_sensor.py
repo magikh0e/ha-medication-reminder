@@ -44,14 +44,18 @@ from .const import (
     EVENT_DOSE_LOGGED,
     PATIENT_ICONS,
     SCHEDULE_PRN,
+    dose_cap_window_hours,
     dose_handled,
     dose_max_per_day,
     dose_min_interval_hours,
     dose_over_cap,
     dose_too_soon,
+    doses_in_window,
     is_due,
     med_day,
     next_dose_allowed,
+    next_window_slot,
+    prune_window,
     reset_hms,
 )
 
@@ -96,6 +100,7 @@ async def async_setup_entry(
                 min_interval,
                 max_per_day,
                 reset_time,
+                dose_cap_window_hours(dose),
             )
         )
     async_add_entities(entities)
@@ -439,8 +444,14 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
 
     A `problem` sensor that is on when taking another dose right now would be too
     soon (within the configured minimum interval since the last log) or would
-    exceed the daily cap. It only warns; the Log dose button and the log_dose
-    service never block. Restart-safe.
+    exceed the cap. It only warns; the Log dose button and the log_dose service
+    never block. Restart-safe.
+
+    The cap is measured one of two ways. By default it counts doses since the
+    daily reset time (`cap_window_hours == 0`). When a rolling window is set, it
+    counts them over a trailing window of that many hours instead, so the cap is
+    "no more than max in any N hours". The minimum interval is the same either
+    way.
     """
 
     _attr_should_poll = False
@@ -457,15 +468,19 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         min_interval_hours: float,
         max_per_day: int,
         reset_time: str,
+        cap_window_hours: int = 0,
     ) -> None:
         self._patient = patient
         self._meds = meds
         self._min_interval = min_interval_hours
         self._max_per_day = max_per_day
         self._reset_time = reset_time
+        self._cap_window = cap_window_hours
+        self._rolling = cap_window_hours > 0
         self._last_taken: datetime | None = None
         self._count = 0
         self._period: str | None = None
+        self._timestamps: list[datetime] = []
         self._attr_name = f"{meds} dose guard"
         self._attr_unique_id = (
             f"{entry.entry_id}_doseguard_{slugify(time + '_' + meds)}"
@@ -485,32 +500,51 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             self._period = cur
             self._count = 0
 
+    def _cap_count(self, now: datetime) -> int:
+        """Doses counting toward the cap right now: the trailing-window count
+        when a rolling window is set, otherwise the daily count."""
+        if self._rolling:
+            return doses_in_window(self._timestamps, self._cap_window, now)
+        return self._count
+
     @property
     def is_on(self) -> bool:
         now = dt_util.now()
         return dose_too_soon(
             self._last_taken, self._min_interval, now
-        ) or dose_over_cap(self._count, self._max_per_day)
+        ) or dose_over_cap(self._cap_count(now), self._max_per_day)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         now = dt_util.now()
+        count = self._cap_count(now)
         allowed = next_dose_allowed(self._last_taken, self._min_interval)
-        return {
+        attrs = {
             "patient": self._patient,
             "medications": self._meds,
             "too_soon": dose_too_soon(self._last_taken, self._min_interval, now),
-            "over_cap": dose_over_cap(self._count, self._max_per_day),
+            "over_cap": dose_over_cap(count, self._max_per_day),
             "min_interval_hours": self._min_interval,
             "max_per_day": self._max_per_day,
-            "doses_today": self._count,
+            "doses_today": count,
             "remaining_today": (
-                max(self._max_per_day - self._count, 0) if self._max_per_day else None
+                max(self._max_per_day - count, 0) if self._max_per_day else None
             ),
             "next_allowed": allowed.isoformat() if allowed else None,
             "last_taken": self._last_taken.isoformat() if self._last_taken else None,
             "period": self._period,
         }
+        # In rolling mode "doses_today"/"remaining_today" above already carry the
+        # window count; add the window specifics and drop the daily period.
+        if self._rolling:
+            slot = next_window_slot(
+                self._timestamps, self._cap_window, self._max_per_day, now
+            )
+            attrs["period"] = None
+            attrs["cap_window_hours"] = self._cap_window
+            attrs["next_reset"] = slot.isoformat() if slot else None
+            attrs["window_log"] = [t.isoformat() for t in self._timestamps]
+        return attrs
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -520,7 +554,15 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             lt = last.attributes.get("last_taken")
             if lt:
                 self._last_taken = dt_util.parse_datetime(lt)
-            if last.attributes.get("period") == cur:
+            if self._rolling:
+                restored = [
+                    dt_util.parse_datetime(x)
+                    for x in (last.attributes.get("window_log") or [])
+                ]
+                self._timestamps = prune_window(
+                    restored, self._cap_window, dt_util.now()
+                )
+            elif last.attributes.get("period") == cur:
                 try:
                     self._count = int(last.attributes.get("doses_today") or 0)
                 except (ValueError, TypeError):
@@ -548,18 +590,32 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             or data.get("medications") != self._meds
         ):
             return
-        self._roll()
-        when = dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
-        self._last_taken = dt_util.as_local(when)
-        self._count += 1
+        when = dt_util.as_local(
+            dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
+        )
+        self._last_taken = when
+        if self._rolling:
+            self._timestamps = prune_window(
+                self._timestamps + [when], self._cap_window, dt_util.now()
+            )
+        else:
+            self._roll()
+            self._count += 1
         self.async_write_ha_state()
 
     @callback
     def _on_reset(self, _now: datetime) -> None:
+        # The rolling window self-prunes; only the daily counter resets here.
+        if self._rolling:
+            return
         self._period = self._period_key()
         self._count = 0
         self.async_write_ha_state()
 
     @callback
     def _tick(self, _now: datetime) -> None:
+        if self._rolling:
+            self._timestamps = prune_window(
+                self._timestamps, self._cap_window, dt_util.now()
+            )
         self.async_write_ha_state()
