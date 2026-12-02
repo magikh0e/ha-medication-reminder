@@ -10,6 +10,11 @@ DOMAIN = "medication_reminder"
 EVENT_DOSE_GIVEN = f"{DOMAIN}_dose_given"
 EVENT_DOSE_UNDONE = f"{DOMAIN}_dose_undone"
 EVENT_DOSE_LOGGED = f"{DOMAIN}_dose_logged"  # one as-needed (PRN) dose taken
+# Undo of a PRN log. The request is the user intent (button/service); the last-
+# taken sensor owns the history and answers it with the authoritative unlogged
+# event, which every PRN consumer reverses.
+EVENT_DOSE_UNLOG_REQUEST = f"{DOMAIN}_dose_unlog_request"
+EVENT_DOSE_UNLOGGED = f"{DOMAIN}_dose_unlogged"
 # Fired when a dose is skipped for the day (not taken, supply untouched).
 EVENT_DOSE_SKIPPED = f"{DOMAIN}_dose_skipped"
 # Fired when a dose reminder is snoozed ("remind me later").
@@ -20,6 +25,7 @@ EVENT_SUPPLY_REFILL = f"{DOMAIN}_supply_refill"
 # Services.
 SERVICE_MARK_GIVEN = "mark_given"  # mark a dose given, optionally at a set time
 SERVICE_LOG_DOSE = "log_dose"  # log an as-needed (PRN) dose, optionally at a set time
+SERVICE_UNLOG_DOSE = "unlog_dose"  # undo the most recent as-needed (PRN) dose log
 SERVICE_SKIP_TODAY = "skip_today"  # skip a dose for the day (not taken, no decrement)
 SERVICE_SNOOZE = "snooze"  # defer a dose's reminder for a delay ("remind me later")
 

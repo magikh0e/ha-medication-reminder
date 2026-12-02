@@ -40,7 +40,7 @@ Questions, setup help, or want to show off your setup? Come to [Discussions](htt
 
 - **Pets and people, all in the UI.** Add patients and their dose schedule from Settings, no YAML; entities auto-create per patient and survive restarts.
 - **Flexible scheduling.** Each dose daily, on specific days of the week, every N days, an on/off cycle (e.g. 21 on / 7 off), specific days of the month, a relative/interval chain (several a day, each timed from when you actually took the last, e.g. every 6 hours from your first dose), or as-needed (PRN, no reminders), in 12h or 24h. Add an optional **start date** and **end date** to run a fixed-length course (e.g. a 7-day antibiotic) that begins and stops on its own, or give one dose **several times a day** in a single step and it splits into separate timed doses.
-- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. Optional **over-dose guard**: set a minimum interval and/or a cap (counted per day, or over a rolling window of N hours), and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
+- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. An **"Undo last dose" button** (and `unlog_dose` service) walks back an accidental tap exactly: it restores the supply and rolls the guard and counts back a step. Optional **over-dose guard**: set a minimum interval and/or a cap (counted per day, or over a rolling window of N hours), and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
 - **Partial dose marking.** For a dose that groups several meds, mark it given while flagging one or more meds as skipped, so the skipped med's supply is not counted and the skip shows in history. No need to split a sometimes-missing med into its own dose. Use the `mark_given` service, or turn on optional per-med "skip" buttons that put it one tap away on the dashboard.
 - **Skip a dose for the day.** Intentionally skipping today's dose? A "Skip today" button on the reminder (and the `skip_today` service) clears it for the day: reminders and missed-dose nagging stop, but it is not counted as taken and no supply comes off. It resets at the daily reset, shows in history, and the status panel treats it as handled rather than overdue.
 - **Snooze a reminder.** Cannot take it this second? A "Remind me later" button on the reminder (and the `snooze` service) defers it by a configurable delay (default 30 min), then reminds again once if the dose is still not handled. The missed-dose escalation is deferred, not cancelled, so a snoozed-then-forgotten dose still escalates.
@@ -527,10 +527,19 @@ schedule). Each tracked medication then gets:
   so the daily on/off switch does not count them; this button is how their supply
   tracks. Call the `medication_reminder.log_dose` service on it with an optional
   `taken_at` to record a dose taken earlier than now.
+- `button.<patient>_undo_last_<meds>_dose` ("Undo last &lt;meds&gt; dose") - only
+  created for **as-needed (PRN)** doses. Pressing it **walks back the most recent
+  log** for that med, for an accidental tap: the supply is put back by exactly
+  what that log removed, the doses-today and days-this-month counts step down, and
+  the over-dose guard rolls back a step so a mistaken log stops reading as too
+  soon or over the cap. With nothing logged, it does nothing. Call the
+  `medication_reminder.unlog_dose` service on it for the same effect.
 - `sensor.<patient>_<med>_last_taken` (device class `timestamp`) - only created
   for **as-needed (PRN)** doses. **When that med was last logged** (button tap or
   the `log_dose` service), restart-safe. Drives the dashboard's "last taken" line
-  and is the basis for a PRN over-dose guard (warn if logged again too soon).
+  and is the basis for a PRN over-dose guard (warn if logged again too soon). It
+  also keeps a small restart-safe `log_history` of recent logs so an undo restores
+  the exact previous time.
 - `sensor.<patient>_<med>_doses_today` - only created for **as-needed (PRN)**
   doses. **How many doses were logged so far today**, incrementing on each Log
   dose press (or `log_dose` call) and resetting at the patient's daily reset

@@ -49,6 +49,8 @@ from .const import (
     EVENT_DOSE_LOGGED,
     EVENT_DOSE_SKIPPED,
     EVENT_DOSE_UNDONE,
+    EVENT_DOSE_UNLOG_REQUEST,
+    EVENT_DOSE_UNLOGGED,
     SCHEDULE_PRN,
     STREAK_WINDOW_DAYS,
     build_day_plan,
@@ -65,6 +67,9 @@ from .const import (
 _SCAN = timedelta(seconds=60)
 # Rolling window (days) for the PRN "days this month" usage sensor.
 _WINDOW_DAYS = 30
+# How many recent PRN logs the last-taken sensor keeps so an undo can restore
+# the exact prior dose time (a bounded stack, so attributes stay small).
+_LOG_HISTORY_MAX = 50
 # How far ahead to look for the next due day (covers monthly/long cycles).
 _HORIZON_DAYS = 366
 
@@ -162,6 +167,29 @@ class MedicationNextDoseSensor(SensorEntity):
         self.async_write_ha_state()
 
 
+def _restore_log_history(stored: Any) -> list[dict[str, Any]]:
+    """Parse a persisted `log_history` attribute back into a usable stack.
+
+    Oldest first, bad entries dropped, bounded to the keep-limit. Tolerant of
+    whatever survived in attributes so a malformed value can never raise.
+    """
+    if not isinstance(stored, (list, tuple)):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in stored:
+        if not isinstance(item, dict):
+            continue
+        at = dt_util.parse_datetime(str(item.get("at") or ""))
+        if at is None:
+            continue
+        try:
+            units = float(item.get("units") or 0)
+        except (TypeError, ValueError):
+            units = 0.0
+        out.append({"at": dt_util.as_local(at), "units": units})
+    return out[-_LOG_HISTORY_MAX:]
+
+
 class MedicationLastTakenSensor(RestoreSensor):
     """Timestamp of when a PRN dose was last logged; restart-safe.
 
@@ -169,6 +197,12 @@ class MedicationLastTakenSensor(RestoreSensor):
     `log_dose` service (which can record an earlier taken-time). Pairs with the
     over-dose guard, so an automation can warn when a dose is logged too soon
     after the last one.
+
+    It is also the history owner for undo. It keeps a small restart-safe stack
+    of recent logs (time + amount) so that an "Undo last dose" can restore the
+    exact previous time rather than guess. The undo button/service fires only a
+    request; this sensor pops its newest log and fires the authoritative
+    `dose_unlogged` event that every PRN consumer reverses.
     """
 
     _attr_should_poll = False
@@ -180,6 +214,8 @@ class MedicationLastTakenSensor(RestoreSensor):
         self._patient = patient
         self._meds = meds
         self._value: datetime | None = None
+        # Recent logs, oldest first: {"at": datetime, "units": float}. Bounded.
+        self._history: list[dict[str, Any]] = []
         self._attr_name = f"{meds} last taken"
         self._attr_unique_id = (
             f"{entry.entry_id}_lasttaken_{slugify(time + '_' + meds)}"
@@ -196,28 +232,82 @@ class MedicationLastTakenSensor(RestoreSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"patient": self._patient, "medications": self._meds}
+        return {
+            "patient": self._patient,
+            "medications": self._meds,
+            # Persisted so undo survives a restart; also the archive of recent
+            # logs. Oldest first; the last entry is the current value.
+            "log_history": [
+                {"at": h["at"].isoformat(), "units": h["units"]} for h in self._history
+            ],
+        }
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # Restore the last logged time across restarts.
+        # Restore the last logged time and the recent-log stack across restarts.
         last = await self.async_get_last_sensor_data()
         if last is not None and isinstance(last.native_value, datetime):
             self._value = last.native_value
+        last_state = await self.async_get_last_state()
+        if last_state is not None:
+            self._history = _restore_log_history(
+                last_state.attributes.get("log_history")
+            )
+            # Keep the state and the stack consistent after a restore.
+            if self._history:
+                self._value = self._history[-1]["at"]
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOG_REQUEST, self._on_unlog_request)
+        )
+
+    def _mine(self, data: dict[str, Any]) -> bool:
+        return (
+            data.get("patient") == self._patient
+            and data.get("medications") == self._meds
         )
 
     @callback
     def _on_dose_logged(self, event: Event) -> None:
-        data = event.data
-        if (
-            data.get("patient") != self._patient
-            or data.get("medications") != self._meds
-        ):
+        if not self._mine(event.data):
             return
-        when = dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
-        self._value = dt_util.as_local(when)
+        when = dt_util.as_local(
+            dt_util.parse_datetime(event.data.get("logged_at") or "") or dt_util.now()
+        )
+        try:
+            units = float(event.data.get("dose_units") or 0)
+        except (TypeError, ValueError):
+            units = 0.0
+        self._value = when
+        self._history.append({"at": when, "units": units})
+        # Bound the stack so attributes stay small on heavily used PRN meds.
+        if len(self._history) > _LOG_HISTORY_MAX:
+            self._history = self._history[-_LOG_HISTORY_MAX:]
+        self.async_write_ha_state()
+
+    @callback
+    def _on_unlog_request(self, event: Event) -> None:
+        """Undo the most recent log: pop it and announce the authoritative undo.
+
+        No-op when nothing is on the stack, so a stray tap can't invent a dose.
+        """
+        if not self._mine(event.data) or not self._history:
+            return
+        removed = self._history.pop()
+        previous = self._history[-1]["at"] if self._history else None
+        self._value = previous
+        self.hass.bus.async_fire(
+            EVENT_DOSE_UNLOGGED,
+            {
+                "patient": self._patient,
+                "medications": self._meds,
+                "dose_units": removed["units"],
+                "logged_at": removed["at"].isoformat(),
+                "previous_logged_at": previous.isoformat() if previous else None,
+            },
+        )
         self.async_write_ha_state()
 
 
@@ -292,6 +382,9 @@ class MedicationDosesTodaySensor(RestoreSensor):
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
+        )
         h, m, s = reset_hms(self._reset_time)
         self.async_on_remove(
             async_track_time_change(
@@ -299,17 +392,36 @@ class MedicationDosesTodaySensor(RestoreSensor):
             )
         )
 
+    def _mine(self, data: dict[str, Any]) -> bool:
+        return (
+            data.get("patient") == self._patient
+            and data.get("medications") == self._meds
+        )
+
     @callback
     def _on_dose_logged(self, event: Event) -> None:
-        data = event.data
-        if (
-            data.get("patient") != self._patient
-            or data.get("medications") != self._meds
-        ):
+        if not self._mine(event.data):
             return
         self._roll()
         self._count += 1
         self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Undo a log: step the count down, but only if the undone dose belongs
+        to the current period (undoing yesterday's dose must not touch today)."""
+        if not self._mine(event.data):
+            return
+        self._roll()
+        when = dt_util.parse_datetime(event.data.get("logged_at") or "")
+        if when is None:
+            return
+        if (
+            med_day(dt_util.as_local(when), self._reset_time).isoformat()
+            == self._period
+        ):
+            self._count = max(self._count - 1, 0)
+            self.async_write_ha_state()
 
     @callback
     def _on_reset(self, _now: datetime) -> None:
@@ -327,6 +439,11 @@ class MedicationDaysThisMonthSensor(RestoreSensor):
     the count of distinct days; the `dates` attribute lists which days (an
     archive to keep). The window rolls forward each day, so days older than 30
     fall out on their own even without a new dose. Restart-safe.
+
+    It keeps a per-day log count behind the scenes (the `date_counts` attribute)
+    so an undo is exact: two doses on one day then one undo keeps the day, which
+    a bare set of dates could not express. A day counts while its tally is above
+    zero. State and the `dates` list stay a plain distinct-day view.
     """
 
     _attr_should_poll = False
@@ -337,7 +454,8 @@ class MedicationDaysThisMonthSensor(RestoreSensor):
     def __init__(self, entry: ConfigEntry, patient: str, time: str, meds: str) -> None:
         self._patient = patient
         self._meds = meds
-        self._days: set[str] = set()
+        # Date (ISO) -> number of logs on it. A day shows while its tally > 0.
+        self._counts: dict[str, int] = {}
         self._attr_name = f"{meds} days this month"
         self._attr_unique_id = (
             f"{entry.entry_id}_daysmonth_{slugify(time + '_' + meds)}"
@@ -351,11 +469,11 @@ class MedicationDaysThisMonthSensor(RestoreSensor):
     def _prune(self) -> None:
         """Drop any recorded day that has aged out of the rolling window."""
         cutoff = (dt_util.now().date() - timedelta(days=_WINDOW_DAYS - 1)).isoformat()
-        self._days = {d for d in self._days if d >= cutoff}
+        self._counts = {d: n for d, n in self._counts.items() if d >= cutoff and n > 0}
 
     @property
     def native_value(self) -> int:
-        return len(self._days)
+        return len(self._counts)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -363,21 +481,37 @@ class MedicationDaysThisMonthSensor(RestoreSensor):
             "patient": self._patient,
             "medications": self._meds,
             "window_days": _WINDOW_DAYS,
-            "dates": sorted(self._days),
+            "dates": sorted(self._counts),
+            # Per-day tallies, persisted so undo stays exact across restarts.
+            "date_counts": dict(sorted(self._counts.items())),
         }
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # Restore the recorded days (the archive) across restarts, then prune
-        # anything that has since aged out of the window.
+        # Restore across restarts, then prune anything aged out of the window.
+        # Prefer the per-day counts; fall back to the older dates-only archive
+        # (each present day seeded with a single log) for a seamless upgrade.
         last_state = await self.async_get_last_state()
         if last_state is not None:
-            stored = last_state.attributes.get("dates")
-            if isinstance(stored, (list, tuple)):
-                self._days = {str(d) for d in stored}
+            counts = last_state.attributes.get("date_counts")
+            if isinstance(counts, dict):
+                for day, n in counts.items():
+                    try:
+                        tally = int(n)
+                    except (TypeError, ValueError):
+                        continue
+                    if tally > 0:
+                        self._counts[str(day)] = tally
+            else:
+                stored = last_state.attributes.get("dates")
+                if isinstance(stored, (list, tuple)):
+                    self._counts = {str(d): 1 for d in stored}
         self._prune()
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
         )
         # Re-evaluate just after midnight so an aged-out day drops on its own.
         self.async_on_remove(
@@ -386,18 +520,40 @@ class MedicationDaysThisMonthSensor(RestoreSensor):
             )
         )
 
+    def _mine(self, data: dict[str, Any]) -> bool:
+        return (
+            data.get("patient") == self._patient
+            and data.get("medications") == self._meds
+        )
+
     @callback
     def _on_dose_logged(self, event: Event) -> None:
-        data = event.data
-        if (
-            data.get("patient") != self._patient
-            or data.get("medications") != self._meds
-        ):
+        if not self._mine(event.data):
             return
-        when = dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
+        when = (
+            dt_util.parse_datetime(event.data.get("logged_at") or "") or dt_util.now()
+        )
         self._prune()
-        self._days.add(dt_util.as_local(when).date().isoformat())
+        day = dt_util.as_local(when).date().isoformat()
+        self._counts[day] = self._counts.get(day, 0) + 1
         self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Undo a log: drop that day's tally by one, and the day itself only
+        when its last log is undone."""
+        if not self._mine(event.data):
+            return
+        when = dt_util.parse_datetime(event.data.get("logged_at") or "")
+        if when is None:
+            return
+        day = dt_util.as_local(when).date().isoformat()
+        if self._counts.get(day, 0) > 0:
+            self._counts[day] -= 1
+            if self._counts[day] <= 0:
+                del self._counts[day]
+            self._prune()
+            self.async_write_ha_state()
 
     @callback
     def _on_new_day(self, _now: datetime) -> None:

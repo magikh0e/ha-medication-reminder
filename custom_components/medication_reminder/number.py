@@ -78,6 +78,7 @@ from .const import (
     DOMAIN,
     EVENT_DOSE_LOGGED,
     EVENT_DOSE_UNDONE,
+    EVENT_DOSE_UNLOGGED,
     EVENT_SUPPLY_REFILL,
     SCHEDULE_PRN,
     apply_consumption,
@@ -308,6 +309,9 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
+        )
         # Catch up any dose marked given for the current medication day that was
         # not counted live, e.g. a decrement lost when a mark landed during an
         # entry reload or a restart before this entity was listening. The ledger
@@ -329,8 +333,8 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
 
         Unlike the switch-driven decrement this has no is_due gate and no
         once-per-day guard, so a PRN med taken several times a day is counted
-        on every press. There is no automatic undo; adjust the supply number
-        directly if a press was a mistake."""
+        on every press. An accidental press can be walked back with the dose's
+        Undo button or the unlog_dose service, which restores this amount."""
         if event.data.get("patient") != self._patient:
             return
         meds = event.data.get("medications")
@@ -338,6 +342,22 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             return
         amount = dose_consumption(event.data.get("dose_units"), self._per_dose)
         self._value, _ = apply_consumption(self._value, amount)
+        self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Put back the units an undone PRN log removed (capped at the max).
+
+        Mirrors `_on_dose_logged`: the undo event carries the same `dose_units`,
+        so the add-back equals the original decrement when the per-dose amount
+        is unchanged. Capped so it can never read above the configured maximum."""
+        if event.data.get("patient") != self._patient:
+            return
+        meds = event.data.get("medications")
+        if meds is None or not meds_contains(meds, self._med):
+            return
+        amount = dose_consumption(event.data.get("dose_units"), self._per_dose)
+        self._value = min(self._attr_native_max_value, self._value + amount)
         self.async_write_ha_state()
 
     @callback

@@ -79,6 +79,7 @@ def load_entities(*platforms):
         ("switch", "SwitchEntity"),
         ("binary_sensor", "BinarySensorEntity"),
         ("sensor", "SensorEntity"),
+        ("button", "ButtonEntity"),
     ):
         module(
             "homeassistant.components." + name,

@@ -42,6 +42,7 @@ from .const import (
     DEFAULT_RESET_TIME,
     DOMAIN,
     EVENT_DOSE_LOGGED,
+    EVENT_DOSE_UNLOGGED,
     PATIENT_ICONS,
     SCHEDULE_PRN,
     dose_cap_window_hours,
@@ -569,6 +570,9 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
+        )
         h, m, s = reset_hms(self._reset_time)
         self.async_on_remove(
             async_track_time_change(
@@ -599,6 +603,42 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         else:
             self._roll()
             self._count += 1
+        self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Roll the guard back one step when a PRN log is undone.
+
+        Rolling mode drops the matching timestamp from the window; daily mode
+        steps the count down (only for a dose in the current period) and
+        restores the previous last-taken time, so an accidental log that tripped
+        `too_soon` or `over_cap` clears."""
+        data = event.data
+        if (
+            data.get("patient") != self._patient
+            or data.get("medications") != self._meds
+        ):
+            return
+        removed = dt_util.parse_datetime(data.get("logged_at") or "")
+        if self._rolling:
+            ts = list(self._timestamps)
+            target = dt_util.as_local(removed) if removed else None
+            if target in ts:
+                ts.remove(target)
+            elif ts:
+                ts.pop()  # fall back to dropping the most recent
+            self._timestamps = prune_window(ts, self._cap_window, dt_util.now())
+            self._last_taken = self._timestamps[-1] if self._timestamps else None
+        else:
+            self._roll()
+            if (
+                removed is not None
+                and med_day(dt_util.as_local(removed), self._reset_time).isoformat()
+                == self._period
+            ):
+                self._count = max(self._count - 1, 0)
+            prev = dt_util.parse_datetime(data.get("previous_logged_at") or "")
+            self._last_taken = dt_util.as_local(prev) if prev else None
         self.async_write_ha_state()
 
     @callback

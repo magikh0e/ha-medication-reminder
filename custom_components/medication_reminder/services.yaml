@@ -103,3 +103,16 @@ log_dose:
       example: "2026-06-09 14:30:00"
       selector:
         datetime:
+
+unlog_dose:
+  name: Undo last dose (as needed)
+  description: >-
+    Undo the most recent as-needed (PRN) dose log for a medication, for an
+    accidental press. The supply is put back by exactly what that log removed
+    and the over-dose guard rolls back a step, so a dose logged by mistake
+    stops reading as too soon or over the cap. With nothing logged, it does
+    nothing. Target an Undo dose button.
+  target:
+    entity:
+      integration: medication_reminder
+      domain: button

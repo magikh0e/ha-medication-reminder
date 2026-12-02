@@ -45,10 +45,12 @@ from .const import (
     DEFAULT_SUPPLY_REFILL_TO,
     DOMAIN,
     EVENT_DOSE_LOGGED,
+    EVENT_DOSE_UNLOG_REQUEST,
     EVENT_SUPPLY_REFILL,
     SCHEDULE_PRN,
     SERVICE_LOG_DOSE,
     SERVICE_MARK_GIVEN,
+    SERVICE_UNLOG_DOSE,
     partial_skip_meds,
 )
 
@@ -75,17 +77,17 @@ async def async_setup_entry(
         )
         for supply in supplies
     ]
-    entities.extend(
-        MedicationLogDoseButton(
-            entry,
-            patient,
-            str(dose[CONF_TIME])[:5],
-            str(dose[CONF_MEDS]),
-            dose.get(CONF_DOSE_UNITS),
+    for dose in doses:
+        if (dose.get(CONF_SCHEDULE_TYPE) or "") != SCHEDULE_PRN:
+            continue
+        time = str(dose[CONF_TIME])[:5]
+        meds = str(dose[CONF_MEDS])
+        entities.append(
+            MedicationLogDoseButton(
+                entry, patient, time, meds, dose.get(CONF_DOSE_UNITS)
+            )
         )
-        for dose in doses
-        if (dose.get(CONF_SCHEDULE_TYPE) or "") == SCHEDULE_PRN
-    )
+        entities.append(MedicationUnlogDoseButton(entry, patient, time, meds))
     # Opt-in partial-dose skip buttons: one "mark given, skip <med>" button per
     # med on each scheduled dose that groups two or more meds. Off by default so
     # patients who never partially dose do not get extra entities.
@@ -106,6 +108,12 @@ async def async_setup_entry(
         SERVICE_LOG_DOSE,
         {vol.Optional("taken_at"): cv.datetime},
         "async_log_dose",
+    )
+    # Undo the most recent PRN log. Target an Undo dose button.
+    platform.async_register_entity_service(
+        SERVICE_UNLOG_DOSE,
+        {},
+        "async_unlog_dose",
     )
 
 
@@ -209,6 +217,49 @@ class MedicationLogDoseButton(ButtonEntity):
                 "dose_units": self._dose_units,
                 "logged_at": when.isoformat(),
             },
+        )
+
+
+class MedicationUnlogDoseButton(ButtonEntity):
+    """Undo the most recent as-needed (PRN) dose log for its medication.
+
+    The counterpart to the Log dose button, for an accidental tap. It only
+    signals intent: it fires a request that the medication's "last taken"
+    sensor answers by replaying its newest stored log as an undo, so the supply
+    is put back by exactly what that log removed and the over-dose guard rolls
+    back a step. With nothing logged yet, pressing it does nothing.
+    """
+
+    _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:undo-variant"
+
+    def __init__(self, entry: ConfigEntry, patient: str, time: str, meds: str) -> None:
+        self._patient = patient
+        self._meds = meds
+        self._attr_name = f"Undo last {meds} dose"
+        self._attr_unique_id = (
+            f"{entry.entry_id}_unlogdose_{slugify(time + '_' + meds)}"
+        )
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": patient,
+            "manufacturer": "Medication Reminder",
+        }
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Patient/med, so a dashboard can pair it with its Log dose button."""
+        return {"patient": self._patient, "medications": self._meds}
+
+    async def async_press(self) -> None:
+        """Ask the matching history owner to undo the most recent log."""
+        await self.async_unlog_dose()
+
+    async def async_unlog_dose(self) -> None:
+        self.hass.bus.async_fire(
+            EVENT_DOSE_UNLOG_REQUEST,
+            {"patient": self._patient, "medications": self._meds},
         )
 
 
