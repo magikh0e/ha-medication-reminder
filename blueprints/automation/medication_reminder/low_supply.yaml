@@ -4,6 +4,12 @@ blueprint:
     Once a day, notifies for any medication whose supply has reached its low
     threshold. Auto-discovers the per-patient "supplies low" sensors created by
     the integration. Optional; only useful if you track supplies.
+
+    On the Home Assistant mobile app the notification can also carry a "Refill
+    <med>" button for each low medication (up to three), so you can restock
+    straight from the notification without opening a dashboard; this same
+    automation handles the tap. Other notify targets ignore the buttons and
+    still get the text.
   domain: automation
   author: magikh0e
   source_url: https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/low_supply.yaml
@@ -28,33 +34,92 @@ blueprint:
       default: ""
       selector:
         text:
+    add_refill_buttons:
+      name: Refill buttons on the notification
+      description: >
+        Add a "Refill <med>" action to the notification for each low medication
+        (up to three), so you can restock from the notification on the Home
+        Assistant mobile app. Tapping one presses that medication's refill
+        button, exactly like tapping it on the dashboard. Only the mobile app
+        shows these; other notify targets ignore them and still get the text.
+      default: true
+      selector:
+        boolean:
 
 trigger:
+  # The daily check.
   - platform: time
     at: !input check_time
+    id: send
+  # A "Refill <med>" button on a notification was tapped (mobile app).
+  - platform: event
+    event_type: mobile_app_notification_action
+    id: action
 variables:
   default_notify: !input fallback_notify
   dashboard_path: !input dashboard_path
+  add_refill_buttons: !input add_refill_buttons
   nav: >-
     {{ {"clickAction": dashboard_path, "url": dashboard_path} if dashboard_path else {} }}
+condition:
+  # Run the daily check, or handle only our own "Refill" taps (not other
+  # integrations' notification actions).
+  - >-
+    {{ trigger.id == 'send'
+       or (trigger.event.data.action is defined
+           and trigger.event.data.action.startswith('MED_REFILL_')) }}
 action:
-  - repeat:
-      for_each: >
-        {{ states.binary_sensor
-           | selectattr('attributes.low_count', 'defined')
-           | selectattr('state', 'eq', 'on')
-           | map(attribute='entity_id') | list }}
-      sequence:
-        - variables:
-            ent: "{{ repeat.item }}"
-            oid: "{{ ent.split('.')[1] }}"
-            patient: "{{ state_attr(ent, 'patient') }}"
-            low: "{{ (state_attr(ent, 'low') or []) | join(', ') }}"
-            notify_service: "{{ state_attr(ent, 'notify_service') or default_notify }}"
-        - action: "notify.{{ notify_service }}"
-          data:
-            title: "💊 Refill soon: {{ patient }}"
-            message: "Low medication supply for {{ patient }}: {{ low }}."
-            data: >-
-              {{ {"tag": "med_supply_" ~ (oid | md5)} | combine(nav) }}
-mode: single
+  - choose:
+      # A "Refill <med>" button was tapped: press that refill button. The action
+      # carries the refill button's object id, so there is no name guessing.
+      - conditions:
+          - "{{ trigger.id == 'action' }}"
+        sequence:
+          - variables:
+              oid: "{{ trigger.event.data.action | replace('MED_REFILL_', '') }}"
+          - action: button.press
+            target:
+              entity_id: "button.{{ oid }}"
+    # The daily check: one notification per patient who has a low supply.
+    default:
+      - repeat:
+          for_each: >
+            {{ states.binary_sensor
+               | selectattr('attributes.low_count', 'defined')
+               | selectattr('state', 'eq', 'on')
+               | map(attribute='entity_id') | list }}
+          sequence:
+            - variables:
+                ent: "{{ repeat.item }}"
+                oid: "{{ ent.split('.')[1] }}"
+                patient: "{{ state_attr(ent, 'patient') }}"
+                low: "{{ (state_attr(ent, 'low') or []) | join(', ') }}"
+                notify_service: "{{ state_attr(ent, 'notify_service') or default_notify }}"
+                # One "Refill <med>" action per low med (cap 3, the mobile limit),
+                # each resolved to its refill button by matching patient + med.
+                actions: >-
+                  {% set ns = namespace(a=[]) %}
+                  {% if add_refill_buttons %}
+                  {% for e in (state_attr(ent, 'low') or []) %}
+                    {% set med = e.split(': ')[0] %}
+                    {% set btn = states.button
+                         | selectattr('attributes.patient', 'eq', patient)
+                         | selectattr('attributes.medication', 'defined')
+                         | selectattr('attributes.medication', 'eq', med)
+                         | map(attribute='entity_id') | list | first %}
+                    {% if btn and ns.a | length < 3 %}
+                      {% set ns.a = ns.a + [{'action': 'MED_REFILL_' ~ btn.split('.')[1], 'title': 'Refill ' ~ med}] %}
+                    {% endif %}
+                  {% endfor %}
+                  {% endif %}
+                  {{ ns.a }}
+            - action: "notify.{{ notify_service }}"
+              data:
+                title: "💊 Refill soon: {{ patient }}"
+                message: "Low medication supply for {{ patient }}: {{ low }}."
+                data: >-
+                  {{ {"tag": "med_supply_" ~ (oid | md5)}
+                     | combine(nav)
+                     | combine({"actions": actions} if actions else {}) }}
+mode: queued
+max: 10

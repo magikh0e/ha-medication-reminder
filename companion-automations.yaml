@@ -237,39 +237,82 @@
 # target for any medication whose supply has reached its low threshold. Reads
 # the per-patient "supplies low" binary sensors created when you track a supply,
 # so it picks up new medications automatically; no edits needed here. Change the
-# `at:` time to suit, or add more times.
+# `at:` time to suit, or add more times. On the Home Assistant mobile app the
+# notification also carries a "Refill <med>" button per low med (up to three),
+# and this same automation presses that med's refill button when tapped; set
+# add_refill_buttons to false to turn the buttons off.
 - id: med_supply_low
   alias: "Medication - Low supply refill reminder"
   trigger:
     - platform: time
       at: "09:00:00"
+      id: send
+    - platform: event
+      event_type: mobile_app_notification_action
+      id: action
   variables:
     default_notify: caretakers
     # Lovelace path to open when the notification is tapped; "" = app default.
     dashboard_path: ""
+    add_refill_buttons: true
     nav: >-
       {{ {"clickAction": dashboard_path, "url": dashboard_path} if dashboard_path else {} }}
+  condition:
+    - >-
+      {{ trigger.id == 'send'
+         or (trigger.event.data.action is defined
+             and trigger.event.data.action.startswith('MED_REFILL_')) }}
   action:
-    - repeat:
-        for_each: >
-          {{ states.binary_sensor
-             | selectattr('attributes.low_count', 'defined')
-             | selectattr('state', 'eq', 'on')
-             | map(attribute='entity_id') | list }}
-        sequence:
-          - variables:
-              ent: "{{ repeat.item }}"
-              oid: "{{ ent.split('.')[1] }}"
-              patient: "{{ state_attr(ent, 'patient') }}"
-              low: "{{ (state_attr(ent, 'low') or []) | join(', ') }}"
-              notify_service: "{{ state_attr(ent, 'notify_service') or default_notify }}"
-          - action: "notify.{{ notify_service }}"
-            data:
-              title: "💊 Refill soon: {{ patient }}"
-              message: "Low medication supply for {{ patient }}: {{ low }}."
-              data: >-
-                {{ {"tag": "med_supply_" ~ oid} | combine(nav) }}
-  mode: single
+    - choose:
+        # A "Refill <med>" button on the notification was tapped: press it.
+        - conditions:
+            - "{{ trigger.id == 'action' }}"
+          sequence:
+            - variables:
+                oid: "{{ trigger.event.data.action | replace('MED_REFILL_', '') }}"
+            - action: button.press
+              target:
+                entity_id: "button.{{ oid }}"
+      default:
+        - repeat:
+            for_each: >
+              {{ states.binary_sensor
+                 | selectattr('attributes.low_count', 'defined')
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list }}
+            sequence:
+              - variables:
+                  ent: "{{ repeat.item }}"
+                  oid: "{{ ent.split('.')[1] }}"
+                  patient: "{{ state_attr(ent, 'patient') }}"
+                  low: "{{ (state_attr(ent, 'low') or []) | join(', ') }}"
+                  notify_service: "{{ state_attr(ent, 'notify_service') or default_notify }}"
+                  actions: >-
+                    {% set ns = namespace(a=[]) %}
+                    {% if add_refill_buttons %}
+                    {% for e in (state_attr(ent, 'low') or []) %}
+                      {% set med = e.split(': ')[0] %}
+                      {% set btn = states.button
+                           | selectattr('attributes.patient', 'eq', patient)
+                           | selectattr('attributes.medication', 'defined')
+                           | selectattr('attributes.medication', 'eq', med)
+                           | map(attribute='entity_id') | list | first %}
+                      {% if btn and ns.a | length < 3 %}
+                        {% set ns.a = ns.a + [{'action': 'MED_REFILL_' ~ btn.split('.')[1], 'title': 'Refill ' ~ med}] %}
+                      {% endif %}
+                    {% endfor %}
+                    {% endif %}
+                    {{ ns.a }}
+              - action: "notify.{{ notify_service }}"
+                data:
+                  title: "💊 Refill soon: {{ patient }}"
+                  message: "Low medication supply for {{ patient }}: {{ low }}."
+                  data: >-
+                    {{ {"tag": "med_supply_" ~ oid}
+                       | combine(nav)
+                       | combine({"actions": actions} if actions else {}) }}
+  mode: queued
+  max: 10
 
 # Early-dose warning. Listens for the integration's `medication_reminder_dose_given`
 # event (fired when a dose is marked given) and warns if it was given well before
