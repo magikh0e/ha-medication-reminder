@@ -140,7 +140,7 @@ blueprint itself changed.
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/mark_given.yaml`
 - Early-dose warning (optional):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/early_dose.yaml`
-- Low-supply refill reminder (optional):
+- Low-supply refill reminder (optional; on the mobile app the notification can carry a "Refill &lt;med&gt;" button per low med, which restocks without opening a dashboard):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/low_supply.yaml`
 - Un-mark alert (optional):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/unmark_alert.yaml`
