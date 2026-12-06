@@ -43,6 +43,13 @@ CONF_RESET_TIME = "reset_time"
 CONF_NAG_MINUTES = "nag_minutes"
 CONF_NAG_INTERVAL = "nag_interval"
 CONF_TIME_FORMAT = "time_format"
+# Per-patient reminder urgency: how due/missed notifications cut through a phone's
+# silent / Do Not Disturb. Read by the reminder blueprint, which turns it into the
+# push interruption-level (iOS) and channel/importance (Android).
+CONF_ALERT_LEVEL = "alert_level"
+ALERT_LEVEL_DEFAULT = "default"  # the device's normal notification behaviour
+ALERT_LEVEL_TIME_SENSITIVE = "time_sensitive"  # plays a sound, flagged time-sensitive
+ALERT_LEVEL_CRITICAL = "critical"  # overrides silent / Do Not Disturb
 CONF_SKIP_BUTTONS = "skip_buttons"  # opt-in per-med skip buttons for grouped doses
 CONF_PLAN_VIEW = (
     "plan_view"  # opt-in per-patient pill-box plan (offset number + sensor)
@@ -139,6 +146,7 @@ DEFAULT_RESET_TIME = "00:01:00"
 DEFAULT_NAG_MINUTES = 45
 DEFAULT_NAG_INTERVAL = 15
 DEFAULT_TIME_FORMAT = "12h"
+DEFAULT_ALERT_LEVEL = ALERT_LEVEL_DEFAULT
 DEFAULT_SKIP_BUTTONS = False
 DEFAULT_PLAN_VIEW = False
 DEFAULT_PAUSE_SWITCHES = False

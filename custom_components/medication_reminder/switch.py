@@ -31,6 +31,7 @@ from .const import (
     CONF_DAYS,
     CONF_DOSES,
     CONF_DOSE_UNITS,
+    CONF_ALERT_LEVEL,
     CONF_END_DATE,
     CONF_INTERVAL_DAYS,
     CONF_MEDS,
@@ -46,6 +47,7 @@ from .const import (
     CONF_SCHEDULE_TYPE,
     CONF_TIME,
     CONF_TIME_FORMAT,
+    DEFAULT_ALERT_LEVEL,
     DEFAULT_CYCLE_OFF,
     DEFAULT_CYCLE_ON,
     DEFAULT_DAYS,
@@ -278,6 +280,12 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
         # dose_time ("HH:MM") on the right medication day when the reset is not
         # midnight (a dose before the reset belongs to the previous day).
         self._reset_time = str(entry.options.get(CONF_RESET_TIME, DEFAULT_RESET_TIME))
+        # Per-patient reminder urgency (default / time_sensitive / critical), read
+        # by the reminder blueprint to set the notification's push urgency. Read
+        # straight from options like reset_time, so no extra constructor argument.
+        self._alert_level = str(
+            entry.options.get(CONF_ALERT_LEVEL, DEFAULT_ALERT_LEVEL)
+        )
         self._month_days = dose.get(CONF_MONTH_DAYS) or list(DEFAULT_MONTH_DAYS)
         # Relative / interval chain (one switch per daily occurrence): position 0
         # is the fixed anchor, positions 1.. are legs timed from the previous
@@ -437,6 +445,7 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
             "nag_minutes": self._nag_minutes,
             "nag_interval": self._nag_interval,
             "time_format": self._time_format,
+            "alert_level": self._alert_level,
             "reset_time": self._reset_time,
             "given_at": self._given_at,
             # Suspended until resumed: no reminders, not overdue, left out of the

@@ -17,6 +17,10 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_ANCHOR_DATE,
+    ALERT_LEVEL_CRITICAL,
+    ALERT_LEVEL_DEFAULT,
+    ALERT_LEVEL_TIME_SENSITIVE,
+    CONF_ALERT_LEVEL,
     CONF_CAP_WINDOW_HOURS,
     CONF_CYCLE_OFF,
     CONF_ASK_UNITS,
@@ -90,6 +94,7 @@ from .const import (
     DEFAULT_SUPPLY_REFILL_ADD,
     DEFAULT_SUPPLY_REFILL_TO,
     DEFAULT_SUPPLY_THRESHOLD,
+    DEFAULT_ALERT_LEVEL,
     DEFAULT_SUPPLY_UNITS,
     DEFAULT_TIME_FORMAT,
     DOMAIN,
@@ -143,6 +148,33 @@ def _time_format_selector() -> selector.SelectSelector:
             options=[
                 {"value": "12h", "label": "12-hour (2:00 PM)"},
                 {"value": "24h", "label": "24-hour (14:00)"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _alert_level_selector() -> selector.SelectSelector:
+    """How hard this patient's reminders push through silent / Do Not Disturb.
+
+    The reminder blueprint reads this and sets the notification's iOS
+    interruption-level and Android channel/importance accordingly.
+    """
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                {
+                    "value": ALERT_LEVEL_DEFAULT,
+                    "label": "Default (normal notification)",
+                },
+                {
+                    "value": ALERT_LEVEL_TIME_SENSITIVE,
+                    "label": "Time-sensitive (plays a sound, breaks through)",
+                },
+                {
+                    "value": ALERT_LEVEL_CRITICAL,
+                    "label": "Critical (overrides silent & Do Not Disturb)",
+                },
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
@@ -382,6 +414,7 @@ class MedicationReminderConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_NAG_MINUTES: DEFAULT_NAG_MINUTES,
                     CONF_NAG_INTERVAL: DEFAULT_NAG_INTERVAL,
                     CONF_TIME_FORMAT: DEFAULT_TIME_FORMAT,
+                    CONF_ALERT_LEVEL: DEFAULT_ALERT_LEVEL,
                 },
             )
         schema = vol.Schema(
@@ -1248,6 +1281,7 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             options[CONF_NAG_MINUTES] = int(user_input[CONF_NAG_MINUTES])
             options[CONF_NAG_INTERVAL] = int(user_input[CONF_NAG_INTERVAL])
             options[CONF_TIME_FORMAT] = user_input[CONF_TIME_FORMAT]
+            options[CONF_ALERT_LEVEL] = user_input[CONF_ALERT_LEVEL]
             options[CONF_SKIP_BUTTONS] = bool(user_input.get(CONF_SKIP_BUTTONS, False))
             options[CONF_PLAN_VIEW] = bool(user_input.get(CONF_PLAN_VIEW, False))
             options[CONF_PAUSE_SWITCHES] = bool(
@@ -1283,6 +1317,10 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                     CONF_TIME_FORMAT,
                     default=opts.get(CONF_TIME_FORMAT, DEFAULT_TIME_FORMAT),
                 ): _time_format_selector(),
+                vol.Required(
+                    CONF_ALERT_LEVEL,
+                    default=opts.get(CONF_ALERT_LEVEL, DEFAULT_ALERT_LEVEL),
+                ): _alert_level_selector(),
                 vol.Required(
                     CONF_RESET_TIME,
                     default=opts.get(CONF_RESET_TIME, DEFAULT_RESET_TIME),

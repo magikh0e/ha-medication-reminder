@@ -59,6 +59,19 @@
               paused: "{{ state_attr(ent, 'paused') | default(false, true) }}"
               scheduled: "{{ ((today in days) if state_attr(ent, 'scheduled_today') is none else state_attr(ent, 'scheduled_today')) and not paused }}"
               notify_service: "{{ state_attr(ent, 'notify_service') or default_notify }}"
+              # Per-patient reminder urgency, set in the integration (Reminder
+              # settings). iPhones read push.interruption-level/sound; Android reads
+              # channel/importance; each ignores the other, so one payload covers both.
+              alert_level: "{{ state_attr(ent, 'alert_level') or 'default' }}"
+              urgency: >-
+                {{ {"priority": "high", "ttl": 0, "channel": "Medication critical",
+                    "importance": "high",
+                    "push": {"interruption-level": "critical",
+                             "sound": {"name": "default", "critical": 1, "volume": 1.0}}}
+                   if alert_level == 'critical' else
+                   ({"priority": "high", "ttl": 0,
+                     "push": {"interruption-level": "time-sensitive"}}
+                    if alert_level == 'time_sensitive' else {}) }}
               nag_minutes: "{{ state_attr(ent, 'nag_minutes') | int(45) }}"
               nag_interval: "{{ state_attr(ent, 'nag_interval') | int(15) }}"
               snooze_until: "{{ state_attr(ent, 'snooze_until') }}"
@@ -114,7 +127,8 @@
                       title: "💊 {{ patient }} ({{ clock }})"
                       message: "Give {{ patient }}'s medication: {{ meds }}. Has it been given?"
                       data: >-
-                        {{ {"tag": "med_" ~ oid, "actions": actions} | combine(nav) }}
+                        {{ {"tag": "med_" ~ oid, "actions": actions}
+                           | combine(nav) | combine(urgency) }}
               # Reminder, grouped: several doses due in the slot. One message from
               # the slot's first dose; tap it to open the dashboard and act there.
               - conditions:
@@ -124,14 +138,15 @@
                     data:
                       title: "💊 {{ patient }} ({{ clock }})"
                       message: "{{ group_n }} doses due: {{ slot_meds }}. Open the dashboard to handle them."
-                      data: "{{ {'tag': gtag} | combine(nav) }}"
+                      data: "{{ {'tag': gtag} | combine(nav) | combine(urgency) }}"
               # Missed: scheduled today, past the window-end, fires once (per-dose)
               - conditions:
                   - "{{ missed_due }}"
                 sequence:
-                  # Critical (override Silent/DND) or normal time-sensitive, per
-                  # critical_missed. One payload: iPhones read
-                  # interruption-level/sound, Android reads channel/importance.
+                  # Critical (override Silent/DND) when the global toggle is on OR
+                  # this patient's reminder urgency is Critical; else time-sensitive.
+                  # One payload: iPhones read interruption-level/sound, Android reads
+                  # channel/importance.
                   - variables:
                       missed_data: >-
                         {{ ({"tag": "med_missed_" ~ oid, "priority": "high", "ttl": 0,
@@ -139,7 +154,7 @@
                             "push": {"interruption-level": "critical",
                                      "sound": {"name": "default", "critical": 1, "volume": 1.0}},
                             "actions": actions}
-                           if critical_missed else
+                           if (critical_missed or alert_level == 'critical') else
                            {"tag": "med_missed_" ~ oid, "priority": "high", "ttl": 0,
                             "push": {"interruption-level": "time-sensitive"},
                             "actions": actions}) | combine(nav) }}

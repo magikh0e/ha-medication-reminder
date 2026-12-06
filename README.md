@@ -101,7 +101,7 @@ one automation.
 
 1. **Settings, Devices & Services, Add Integration, Medication Reminder.**
 2. Enter the patient name (e.g. a pet or person), pick the **patient type** (Person / Dog / Cat / ..., which sets the icon), and the **notify target** (the person or group to remind). One patient per entry; add the integration again for more patients.
-3. On the entry, click **Configure** to **Add a dose** (pick a time, type the medications, and choose the **schedule**: days of the week - all days = daily - or every N days, an on/off cycle, specific days of the month, a relative/interval chain (N a day, each timed from when the last was taken), or as-needed/PRN). Optionally give the dose **additional times** (the same meds several times a day, split into separate doses), a **start date** and **end date** for a fixed-length course, and **Ask for amount when marking** for a variable dose. Repeat for each dose. **Edit a dose**, **Remove a dose**, **Add medication detail**, or open **Reminder settings** (type, notify target, time format, reset time, nag window/interval) there too.
+3. On the entry, click **Configure** to **Add a dose** (pick a time, type the medications, and choose the **schedule**: days of the week - all days = daily - or every N days, an on/off cycle, specific days of the month, a relative/interval chain (N a day, each timed from when the last was taken), or as-needed/PRN). Optionally give the dose **additional times** (the same meds several times a day, split into separate doses), a **start date** and **end date** for a fixed-length course, and **Ask for amount when marking** for a variable dose. Repeat for each dose. **Edit a dose**, **Remove a dose**, **Add medication detail**, or open **Reminder settings** (type, notify target, time format, reminder urgency, reset time, nag window/interval) there too.
 
 ![Manage medications menu](https://raw.githubusercontent.com/magikh0e/ha-medication-reminder/main/images/managed-doses.png)
 
@@ -194,12 +194,22 @@ blueprint has an **Open dashboard when the notification is tapped** input (or a
 `dashboard_path` variable in the companion automations); set it to a Lovelace path
 such as `/lovelace-meds/0`, then re-import the blueprints.
 
-The reminders blueprint has an optional **Critical missed-dose alert** toggle
-(the companion automation, a `critical_missed` variable) that makes the missed
-alert override Silent and Do Not Disturb: a critical alert with sound on
-iPhones, a high-importance channel on Android, in one payload. It works for a
-mix of devices. Off by default; on iPhones it needs **Critical Alerts** allowed
-for the Home Assistant app, and you re-import the blueprint to get the toggle.
+For alerts that must get through, set a patient's **Reminder urgency** (in
+**Configure, Reminder settings**): **Default** is a normal notification,
+**Time-sensitive** plays a sound and breaks through a focus mode, and
+**Critical** overrides Silent and Do Not Disturb. It applies to that patient's
+due reminders and their missed-dose alert, so a genuinely critical med (say a
+seizure or insulin dose) can break through while everything else stays quiet.
+One payload covers a mix of phones: iPhones read the interruption-level and
+critical sound, Android reads a high-importance channel, each ignoring the
+other's keys. On iPhones, Critical needs **Critical Alerts** allowed for the
+Home Assistant app (Settings, Notifications, Home Assistant), and you re-import
+the reminders blueprint so it picks the setting up.
+
+The reminders blueprint also keeps a global **Critical missed-dose alert**
+toggle (the companion automation, a `critical_missed` variable) that makes
+*every* missed-dose alert critical regardless of per-patient urgency, for when
+you want all misses to override Do Not Disturb. Off by default.
 
 The automations send four kinds of notification:
 
@@ -465,6 +475,7 @@ Each patient has its own **Configure, Reminder settings** with:
 - **Patient type** - Person / Dog / Cat / ..., which sets the icon.
 - **Notify target** - who gets that patient's reminders.
 - **Time format** - 12-hour (`2:00 PM`) or 24-hour (`14:00`) in the dose entity names (default 12-hour).
+- **Reminder urgency** - how hard this patient's reminders push through Silent / Do Not Disturb: **Default** (normal), **Time-sensitive** (plays a sound, breaks through a focus mode), or **Critical** (overrides Silent and Do Not Disturb). Applies to the due reminders and the missed-dose alert. Default is Default, so nothing changes until you raise it. Critical on iPhones needs **Critical Alerts** allowed for the Home Assistant app; re-import the reminders blueprint after upgrading so it reads this. Exposed as the dose switch's `alert_level` attribute.
 - **Daily reset time** - when the day's doses reset to "not given" (default 00:01).
 - **Nag window** - how long to keep reminding after a dose time (default 45 min).
 - **Re-nag interval** - how often to re-remind within that window (default 15 min).
