@@ -34,6 +34,7 @@ Decrement rules (deliberately simple and safe):
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -199,6 +200,9 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         self._consumed: dict[str, str] = {}
         # dose entity_id -> amount decremented today, so an un-mark restores exactly.
         self._consumed_amount: dict[str, float] = {}
+        # Unsub for the one-time "HA started" catch-up listener, held only while
+        # the event is still pending so teardown does not call a stale unsub.
+        self._started_unsub: Callable[[], None] | None = None
         self._attr_name = f"{self._med} supply"
         self._attr_unique_id = f"{entry.entry_id}_supply_{slugify(self._med)}"
         self._attr_device_info = {
@@ -349,11 +353,16 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         if self.hass.state is CoreState.running:
             self.async_on_remove(async_call_later(self.hass, 5, self._reconcile))
         else:
-            self.async_on_remove(
-                self.hass.bus.async_listen_once(
-                    EVENT_HOMEASSISTANT_STARTED, self._reconcile
-                )
+            # async_listen_once removes its own listener when it fires, which
+            # leaves the unsub it returned stale. Registering that stale unsub
+            # with async_on_remove makes teardown (an entry reload or shutdown
+            # after HA has started) try to remove an already-gone listener and
+            # log "Unable to remove unknown job listener". Track the unsub and
+            # cancel it only while the event is still pending instead.
+            self._started_unsub = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._reconcile_on_started
             )
+            self.async_on_remove(self._cancel_started)
 
     @callback
     def _on_dose_logged(self, event: Event) -> None:
@@ -442,6 +451,23 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         if old is None or new is None or old.state != "off" or new.state != "on":
             return
         self._consume_for_state(new, source="mark")
+
+    @callback
+    def _reconcile_on_started(self, _event: Any = None) -> None:
+        """Run the startup catch-up when HA finishes starting. The one-time
+        listener has already removed itself by the time this fires, so drop the
+        now-stale unsub before teardown would otherwise call it."""
+        self._started_unsub = None
+        self._reconcile()
+
+    @callback
+    def _cancel_started(self) -> None:
+        """Teardown hook: cancel the pending start listener, but only while it is
+        still pending. Once it has fired it removed itself, so calling the unsub
+        again would log 'Unable to remove unknown job listener'."""
+        if self._started_unsub is not None:
+            self._started_unsub()
+            self._started_unsub = None
 
     @callback
     def _reconcile(self, _now: Any = None) -> None:
