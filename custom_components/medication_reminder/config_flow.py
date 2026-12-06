@@ -57,6 +57,9 @@ from .const import (
     CONF_SKIP_BUTTONS,
     CONF_SUPPLIES,
     CONF_SUPPLY_COST,
+    CONF_SUPPLY_EXPIRY,
+    CONF_SUPPLY_EXPIRY_WARN_DAYS,
+    CONF_SUPPLY_LOT,
     CONF_SUPPLY_MED,
     CONF_SUPPLY_PER_DOSE,
     CONF_SUPPLY_REFILLS,
@@ -89,6 +92,7 @@ from .const import (
     DEFAULT_SKIP_BUTTONS,
     DEFAULT_SCHEDULE_TYPE,
     DEFAULT_SUPPLY_COST,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DEFAULT_SUPPLY_PER_DOSE,
     DEFAULT_SUPPLY_REFILLS,
     DEFAULT_SUPPLY_REFILL_ADD,
@@ -384,6 +388,28 @@ def _amount_selector() -> selector.NumberSelector:
             min=0,
             max=99,
             step=0.25,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _date_selector() -> selector.DateSelector:
+    """A date picker for a supply's expiry; yields an ISO date string."""
+    return selector.DateSelector()
+
+
+def _lot_selector() -> selector.TextSelector:
+    """A free-text box for a supply's batch/LOT identifier."""
+    return selector.TextSelector()
+
+
+def _warn_days_selector() -> selector.NumberSelector:
+    """A whole-day box for how far ahead of expiry to start warning."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=365,
+            step=1,
             mode=selector.NumberSelectorMode.BOX,
         )
     )
@@ -1017,6 +1043,16 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             CONF_SUPPLY_REFILL_ADD: bool(user_input.get(CONF_SUPPLY_REFILL_ADD, False)),
             CONF_SUPPLY_COST: float(user_input.get(CONF_SUPPLY_COST, 0) or 0),
             CONF_SUPPLY_REFILLS: int(user_input.get(CONF_SUPPLY_REFILLS, 0) or 0),
+            CONF_SUPPLY_EXPIRY: str(
+                user_input.get(CONF_SUPPLY_EXPIRY, "") or ""
+            ).strip(),
+            CONF_SUPPLY_LOT: str(user_input.get(CONF_SUPPLY_LOT, "") or "").strip(),
+            CONF_SUPPLY_EXPIRY_WARN_DAYS: int(
+                user_input.get(
+                    CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+                )
+                or DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+            ),
         }
 
     def _save_supply(
@@ -1041,6 +1077,18 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(CONF_SUPPLY_UNIT, default=str(s[CONF_SUPPLY_UNIT]))
             if s.get(CONF_SUPPLY_UNIT)
             else vol.Optional(CONF_SUPPLY_UNIT)
+        )
+        # Expiry date and batch/LOT: pre-filled only when already set, so a new
+        # supply leaves them blank (untracked) rather than forcing a value.
+        expiry_marker = (
+            vol.Optional(CONF_SUPPLY_EXPIRY, default=str(s[CONF_SUPPLY_EXPIRY]))
+            if s.get(CONF_SUPPLY_EXPIRY)
+            else vol.Optional(CONF_SUPPLY_EXPIRY)
+        )
+        lot_marker = (
+            vol.Optional(CONF_SUPPLY_LOT, default=str(s[CONF_SUPPLY_LOT]))
+            if s.get(CONF_SUPPLY_LOT)
+            else vol.Optional(CONF_SUPPLY_LOT)
         )
         return {
             vol.Required(
@@ -1072,6 +1120,14 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                 CONF_SUPPLY_REFILLS,
                 default=int(s.get(CONF_SUPPLY_REFILLS, DEFAULT_SUPPLY_REFILLS)),
             ): _count_selector(),
+            expiry_marker: _date_selector(),
+            lot_marker: _lot_selector(),
+            vol.Optional(
+                CONF_SUPPLY_EXPIRY_WARN_DAYS,
+                default=int(
+                    s.get(CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS)
+                ),
+            ): _warn_days_selector(),
         }
 
     def _add_supply_schema(self, med_names: list[str], d: dict[str, Any]) -> vol.Schema:

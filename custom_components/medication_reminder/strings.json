@@ -158,13 +158,19 @@
           "supply_refill_add": "Add on refill (package refill)",
           "supply_cost": "Cost per unit (0 = do not track)",
           "supply_refills": "Refills remaining on prescription (0 = do not track)",
-          "supply_unit": "Unit / form (optional)"
+          "supply_unit": "Unit / form (optional)",
+          "supply_expiry": "Expiry date (optional)",
+          "supply_lot": "Batch / LOT (optional)",
+          "supply_expiry_warn_days": "Warn this many days before expiry"
         },
         "data_description": {
           "supply_refill_add": "On refill, add the refill amount to what is left (e.g. 17 + 30 = 47) instead of setting the count to the refill amount.",
           "supply_cost": "Cost of one unit (a pill, ml, etc.) in your currency, used for the value-on-hand and cost-per-dose attributes. Leave at 0 to skip cost tracking.",
           "supply_refills": "How many refills the prescription still allows. Each time you press the refill button, this counts down by one, and the supply flags as low when it reaches zero so you know to reorder. Leave at 0 to skip refill tracking.",
-          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number."
+          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number.",
+          "supply_expiry": "When the stock on hand goes out of date. Leave blank to skip expiry tracking. When set, a 'Supplies expiring' sensor flags this patient when the date is near or past. Update it here when a new package with a later date arrives.",
+          "supply_lot": "The batch or LOT number of the stock on hand, for recalls or pharmacy questions. Free text, shown as an attribute. Leave blank to skip.",
+          "supply_expiry_warn_days": "How many days before the expiry date to start flagging the supply as expiring soon. Only used when an expiry date is set."
         }
       },
       "edit_supply": {
@@ -184,13 +190,19 @@
           "supply_refill_add": "Add on refill (package refill)",
           "supply_cost": "Cost per unit (0 = do not track)",
           "supply_refills": "Refills remaining on prescription (0 = do not track)",
-          "supply_unit": "Unit / form (optional)"
+          "supply_unit": "Unit / form (optional)",
+          "supply_expiry": "Expiry date (optional)",
+          "supply_lot": "Batch / LOT (optional)",
+          "supply_expiry_warn_days": "Warn this many days before expiry"
         },
         "data_description": {
           "supply_refill_add": "On refill, add the refill amount to what is left (e.g. 17 + 30 = 47) instead of setting the count to the refill amount.",
           "supply_cost": "Cost of one unit (a pill, ml, etc.) in your currency, used for the value-on-hand and cost-per-dose attributes. Leave at 0 to skip cost tracking.",
           "supply_refills": "How many refills the prescription still allows. Each time you press the refill button, this counts down by one, and the supply flags as low when it reaches zero so you know to reorder. Leave at 0 to skip refill tracking.",
-          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number."
+          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number.",
+          "supply_expiry": "When the stock on hand goes out of date. Leave blank to skip expiry tracking. When set, a 'Supplies expiring' sensor flags this patient when the date is near or past. Update it here when a new package with a later date arrives.",
+          "supply_lot": "The batch or LOT number of the stock on hand, for recalls or pharmacy questions. Free text, shown as an attribute. Leave blank to skip.",
+          "supply_expiry_warn_days": "How many days before the expiry date to start flagging the supply as expiring soon. Only used when an expiry date is set."
         }
       },
       "remove_supply": {

@@ -109,6 +109,11 @@ CONF_SUPPLY_REFILL_TO = "supply_refill_to"
 CONF_SUPPLY_REFILL_ADD = "supply_refill_add"
 CONF_SUPPLY_COST = "supply_cost"  # cost per unit; 0 = untracked
 CONF_SUPPLY_REFILLS = "supply_refills"  # prescription refills remaining; 0 = untracked
+CONF_SUPPLY_EXPIRY = (
+    "supply_expiry"  # expiry date (ISO) of stock on hand; "" = untracked
+)
+CONF_SUPPLY_LOT = "supply_lot"  # batch/LOT identifier; "" = untracked
+CONF_SUPPLY_EXPIRY_WARN_DAYS = "supply_expiry_warn_days"  # days before expiry to warn
 
 # Per-medication reference detail (optional), kept separate from the short dose
 # name. Keyed by the medication name as it appears in a dose's meds string.
@@ -171,6 +176,7 @@ DEFAULT_SUPPLY_REFILL_TO = 30
 DEFAULT_SUPPLY_REFILL_ADD = False
 DEFAULT_SUPPLY_COST = 0.0
 DEFAULT_SUPPLY_REFILLS = 0
+DEFAULT_SUPPLY_EXPIRY_WARN_DAYS = 30
 
 # Icon for the patient-level "all doses given" sensor, by patient type.
 PATIENT_ICONS = {
@@ -758,6 +764,79 @@ def restore_refills(configured, restored_configured, restored_remaining):
     if rem is not None and rcfg == cfg:
         return rem
     return cfg
+
+
+def expiry_status(expiry_iso, warn_days, now):
+    """Expiry info for one supply, or {} when no expiry date is set.
+
+    ``expiry_iso`` is the stock's expiry date as an ISO string (YYYY-MM-DD);
+    ``warn_days`` is how many days ahead of expiry to start warning. Returns
+    ``days_until_expiry`` (negative once past), ``expired`` (the date is in the
+    past), and ``expiring_soon`` (still in date but within the warn window).
+    A dose that expires today reads as expiring_soon, not yet expired.
+    """
+    if not expiry_iso:
+        return {}
+    try:
+        exp = date.fromisoformat(str(expiry_iso)[:10])
+    except (TypeError, ValueError):
+        return {}
+    days = (exp - now.date()).days
+    expired = days < 0
+    try:
+        warn = max(int(warn_days), 0)
+    except (TypeError, ValueError):
+        warn = DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+    return {
+        "expiry_date": exp.isoformat(),
+        "days_until_expiry": days,
+        "expired": expired,
+        "expiring_soon": (not expired) and days <= warn,
+    }
+
+
+def days_until_phrase(days):
+    """A short human phrase for days remaining: today / in 1 day / in N days."""
+    try:
+        d = int(days)
+    except (TypeError, ValueError):
+        return ""
+    if d <= 0:
+        return "today"
+    if d == 1:
+        return "in 1 day"
+    return f"in {d} days"
+
+
+def classify_expiries(supplies, now):
+    """Sort supplies into expired and expiring-soon, with a readable reason.
+
+    ``supplies`` is an iterable of ``(medication, expiry_iso, warn_days)``.
+    Returns ``(expired, expiring, reason)`` where ``expired`` is a list of
+    medication names and ``expiring`` is a list of ``(medication, days_until)``
+    for stock still in date but inside its warn window. ``reason`` is one line
+    for a dashboard/notification, "No supplies expiring" when nothing applies.
+    """
+    expired = []
+    expiring = []
+    for med, expiry_iso, warn_days in supplies:
+        status = expiry_status(expiry_iso, warn_days, now)
+        if not status:
+            continue
+        if status["expired"]:
+            expired.append(med)
+        elif status["expiring_soon"]:
+            expiring.append((med, status["days_until_expiry"]))
+    parts = []
+    if expired:
+        parts.append("Expired: " + ", ".join(expired))
+    if expiring:
+        parts.append(
+            "Expiring soon: "
+            + ", ".join(f"{med} ({days_until_phrase(d)})" for med, d in expiring)
+        )
+    reason = ". ".join(parts) + "." if parts else "No supplies expiring"
+    return expired, expiring, reason
 
 
 def dose_min_interval_hours(data):

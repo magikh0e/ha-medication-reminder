@@ -37,14 +37,18 @@ from .const import (
     CONF_RESET_TIME,
     CONF_SCHEDULE_TYPE,
     CONF_SUPPLIES,
+    CONF_SUPPLY_EXPIRY,
     CONF_TIME,
     DEFAULT_PATIENT_TYPE,
     DEFAULT_RESET_TIME,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DOMAIN,
     EVENT_DOSE_LOGGED,
     EVENT_DOSE_UNLOGGED,
     PATIENT_ICONS,
     SCHEDULE_PRN,
+    classify_expiries,
+    days_until_phrase,
     dose_cap_window_hours,
     dose_handled,
     dose_max_per_day,
@@ -80,9 +84,15 @@ async def async_setup_entry(
         NeedsAttentionBinarySensor(entry, patient, reset_time),
     ]
     # Only expose the supply-low sensor when supplies are configured.
-    if entry.options.get(CONF_SUPPLIES):
+    supplies = entry.options.get(CONF_SUPPLIES) or []
+    if supplies:
         notify_target = entry.options.get(CONF_NOTIFY, "")
         entities.append(SuppliesLowBinarySensor(entry, patient, notify_target))
+        # The expiring sensor only appears once at least one supply tracks an
+        # expiry date, so supply setups that do not use it get no idle sensor.
+        # Editing a supply to add an expiry reloads the entry, which creates it.
+        if any(s.get(CONF_SUPPLY_EXPIRY) for s in supplies):
+            entities.append(SuppliesExpiringBinarySensor(entry, patient, notify_target))
     # Over-dose guard: one per as-needed (PRN) dose that sets a minimum interval
     # between doses or a daily cap.
     for dose in entry.options.get(CONF_DOSES, []):
@@ -438,6 +448,103 @@ class SuppliesLowBinarySensor(BinarySensorEntity):
         self.async_on_remove(
             self.hass.bus.async_listen("state_changed", _on_state_changed)
         )
+
+
+class SuppliesExpiringBinarySensor(BinarySensorEntity):
+    """Problem sensor: on (red) when any of this patient's supplies is expired
+    or within its expiry warning window.
+
+    Reads the per-medication supply numbers' raw ``expiry_date`` /
+    ``expiry_warn_days`` attributes and recomputes the status against now on a
+    timer, so it trips on the date alone even when a supply is otherwise
+    untouched. Mirrors the supplies-low sensor's shape (lists + a reason line).
+    """
+
+    _attr_should_poll = False
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:calendar-alert"
+
+    def __init__(self, entry: ConfigEntry, patient: str, notify_target: str) -> None:
+        self._patient = patient
+        self._notify = notify_target
+        self._attr_name = "Supplies expiring"
+        self._attr_unique_id = f"{entry.entry_id}_supplies_expiring"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": patient,
+            "manufacturer": "Medication Reminder",
+        }
+
+    def _specs(self) -> list:
+        """(medication, expiry_iso, warn_days) for this patient's supplies that
+        track an expiry date."""
+        specs = []
+        for s in self.hass.states.async_all("number"):
+            if s.attributes.get("patient") != self._patient:
+                continue
+            if s.attributes.get("medication") is None:
+                continue
+            expiry = s.attributes.get("expiry_date")
+            if not expiry:
+                continue
+            specs.append(
+                (
+                    s.attributes.get("medication"),
+                    expiry,
+                    s.attributes.get(
+                        "expiry_warn_days", DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+                    ),
+                )
+            )
+        return specs
+
+    @property
+    def is_on(self) -> bool:
+        expired, expiring, _ = classify_expiries(self._specs(), dt_util.now())
+        return bool(expired or expiring)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        expired, expiring, reason = classify_expiries(self._specs(), dt_util.now())
+        return {
+            "patient": self._patient,
+            "notify_service": self._notify,
+            "reason": reason,
+            "expired_count": len(expired),
+            "expired": expired,
+            "expiring_count": len(expiring),
+            "expiring_soon": [
+                f"{med} ({days_until_phrase(days)})" for med, days in expiring
+            ],
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+
+        @callback
+        def _on_state_changed(event: Event) -> None:
+            if not event.data.get("entity_id", "").startswith("number."):
+                return
+            new = event.data.get("new_state")
+            if new is None or (
+                new.attributes.get("patient") == self._patient
+                and new.attributes.get("medication") is not None
+            ):
+                self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen("state_changed", _on_state_changed)
+        )
+        # Re-evaluate on the clock too, so an expiry crossing its warn window or
+        # lapsing trips the sensor without waiting for a supply state write.
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._tick, _CHECK_INTERVAL)
+        )
+
+    @callback
+    def _tick(self, _now: Any = None) -> None:
+        self.async_write_ha_state()
 
 
 class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):

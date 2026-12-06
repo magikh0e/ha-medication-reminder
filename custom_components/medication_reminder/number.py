@@ -58,6 +58,9 @@ from .const import (
     CONF_SCHEDULE_TYPE,
     CONF_SUPPLIES,
     CONF_SUPPLY_COST,
+    CONF_SUPPLY_EXPIRY,
+    CONF_SUPPLY_EXPIRY_WARN_DAYS,
+    CONF_SUPPLY_LOT,
     CONF_SUPPLY_MED,
     CONF_SUPPLY_PER_DOSE,
     CONF_SUPPLY_REFILLS,
@@ -69,6 +72,7 @@ from .const import (
     CONF_TIME,
     DEFAULT_RESET_TIME,
     DEFAULT_SUPPLY_COST,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DEFAULT_SUPPLY_PER_DOSE,
     DEFAULT_SUPPLY_REFILLS,
     DEFAULT_SUPPLY_REFILL_ADD,
@@ -84,6 +88,7 @@ from .const import (
     apply_consumption,
     dose_consumption,
     doses_per_week,
+    expiry_status,
     in_schedule_window,
     med_day,
     med_skipped,
@@ -180,6 +185,16 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             supply.get(CONF_SUPPLY_REFILLS, DEFAULT_SUPPLY_REFILLS) or 0
         )
         self._refills_remaining = self._refills_cfg
+        # Optional expiry of the stock on hand (ISO date, "" = untracked), its
+        # batch/LOT, and how many days ahead of expiry to start warning. Expiry
+        # and LOT are config-driven (edited in Edit Supply, like the baseline
+        # count): a refill that brings a new package updates them there.
+        self._expiry = str(supply.get(CONF_SUPPLY_EXPIRY, "") or "").strip()
+        self._lot = str(supply.get(CONF_SUPPLY_LOT, "") or "").strip()
+        self._expiry_warn_days = int(
+            supply.get(CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS)
+            or DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+        )
         # dose entity_id -> medication-day already counted, to avoid double-count.
         self._consumed: dict[str, str] = {}
         # dose entity_id -> amount decremented today, so an un-mark restores exactly.
@@ -228,6 +243,19 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             attrs["refills_remaining"] = self._refills_remaining
             attrs["refills_configured"] = self._refills_cfg
             attrs["refills_out"] = self._refills_remaining <= 0
+        if self._lot:
+            attrs["lot"] = self._lot
+        if self._expiry:
+            # expiry_date (raw ISO) and expiry_warn_days are config values the
+            # supplies-expiring sensor reads to recompute status on its own timer,
+            # so the alert trips on the date alone. The computed fields here are a
+            # convenience for dashboards; they refresh on each state write (like
+            # est_runout_date), so between writes days_until_expiry can be a day
+            # stale. Lean on the binary sensor for alerting, not these.
+            attrs["expiry_warn_days"] = self._expiry_warn_days
+            attrs.update(
+                expiry_status(self._expiry, self._expiry_warn_days, dt_util.now())
+            )
         return attrs
 
     def _doses_left(self) -> int | None:

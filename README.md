@@ -48,7 +48,7 @@ Questions, setup help, or want to show off your setup? Come to [Discussions](htt
 - **Adjustable amount at mark time.** For a med whose dose varies (e.g. adjusted from a blood reading), turn on "Ask for amount when marking" on the dose. An amount input appears; set what you are about to take, mark given, and the supply decrements by that instead of the fixed amount. Off by default, so fixed-dose meds are unaffected.
 - **Glanceable, fail-safe status.** A per-patient red/green "needs attention" sensor that trips on elapsed time alone and errs toward "problem"; wire it to a panel, light, or siren.
 - **Actionable reminders.** Nagging, missed-dose escalation, and a "Mark given" button from the notification, routed to each patient's own notify target. Tapping the notification body (not the button) can open your meds dashboard. When several doses are due for the same patient at the same time, the reminders are grouped into one notification (optional) so you are not pinged several times at once. For a critical med, an optional **strict** mode leaves only the Mark given action on the reminder, so it cannot be skipped or snoozed from the notification.
-- **Supply & refill tracking.** Per-medication counts that decrement as doses are given, with doses-left, a run-out estimate, a low-stock red flag at your reorder threshold, and a refill reminder. Optionally track **refills remaining** on the prescription too: each refill counts one down, and the supply flags when the prescription is out and needs renewing. Per-dose amounts can be fractional (half a pill) and overridden per dose, and an optional per-unit cost surfaces value on hand, cost per dose, and a monthly estimate. Each supply can carry a **unit or form** label (tablets, capsules, drops, ml, syringes, pens, or your own) that shows on the count and the dashboard.
+- **Supply & refill tracking.** Per-medication counts that decrement as doses are given, with doses-left, a run-out estimate, a low-stock red flag at your reorder threshold, and a refill reminder. Optionally track **refills remaining** on the prescription too: each refill counts one down, and the supply flags when the prescription is out and needs renewing. Per-dose amounts can be fractional (half a pill) and overridden per dose, and an optional per-unit cost surfaces value on hand, cost per dose, and a monthly estimate. Each supply can carry a **unit or form** label (tablets, capsules, drops, ml, syringes, pens, or your own) that shows on the count and the dashboard. Optionally record an **expiry date** and **batch/LOT** for the stock on hand, with a per-patient red flag when anything is expired or close to it.
 - **Per-medication detail.** Optional strength, brand, full name, "prescribed for", and a dosage summary per medication, plus a `medications` sensor that lists everything the patient takes for a ready-to-share "current medications" view to hand a vet or doctor.
 - **Next-dose sensor and calendar.** A `next_dose` timestamp and a read-only medication calendar per patient, handy for "remind me before" automations and seeing long cycles laid out.
 - **Weekly pill-box plan.** An optional per-day plan for filling a pill organiser: pick a day and see one table of each med and the amount to put in each time-slot compartment, computed for the actual date (every-N-days, cycles, and monthly schedules included). Off by default.
@@ -499,8 +499,9 @@ Optionally track how much of each medication you have on hand. In **Configure,
 Track a medication supply**, pick the medication from your doses, then set units
 on hand, units consumed per dose, a low-stock threshold, a refill amount,
 (optionally) a **unit or form** label (tablets, capsules, drops, ml, syringes,
-pens, or a custom value), (optionally) a **cost per unit**, and (optionally) the
-number of **refills remaining** on the prescription. Change those later with
+pens, or a custom value), (optionally) a **cost per unit**, (optionally) the
+number of **refills remaining** on the prescription, and (optionally) an
+**expiry date** and **batch/LOT** for the stock on hand. Change those later with
 **Edit a supply** in the same menu. Units consumed per dose accepts fractions
 (e.g. `0.5` for half a pill), and any single dose can override it with its own
 **Units consumed (this dose)** field, so a medication taken as half a pill on
@@ -521,7 +522,11 @@ schedule). Each tracked medication then gets:
   supply flags low (see `supplies_low` below) so you know to renew the prescription
   before the next refill. Leave it at 0 to skip refill tracking. A **unit or form**
   label set on the supply shows as the entity's unit of measurement and a `unit`
-  attribute, so the count reads in tablets, drops, ml, and the like.
+  attribute, so the count reads in tablets, drops, ml, and the like. Setting an
+  **expiry date** on the supply adds `expiry_date`, `days_until_expiry`,
+  `expired`, and `expiring_soon` attributes (and `lot` for the batch/LOT, if
+  set), and surfaces a per-patient `supplies_expiring` flag (see below). Leave
+  the date blank to skip expiry tracking.
 - `button.<patient>_<med>_refill` - a one-tap restock, instead of editing the
   number by hand. By default it sets the supply to its configured refill amount;
   turn on **Add on refill (package refill)** for that supply to instead add the
@@ -575,6 +580,13 @@ schedule). Each tracked medication then gets:
   of that patient's supplies reaches its threshold, or a tracked prescription runs
   out of refills**, with a `low` list of which medications are short and a
   `refills_out` list (plus `refills_out_count`) of which have no refills left.
+- `binary_sensor.<patient>_supplies_expiring` (device class `problem`) - only when
+  at least one supply has an expiry date. **Red when any of that patient's supplies
+  is expired or within its warning window** (default 30 days, set per supply). It
+  carries an `expired` list, an `expiring_soon` list (each entry naming how long is
+  left, e.g. "Aspirin (in 9 days)"), their counts, and a single readable `reason`
+  line for a dashboard card or a notification. It re-checks on a timer, so it trips
+  on the date alone without waiting for a dose to be given.
 
 A medication shared across several doses (e.g. one given morning and night) draws
 from a single pool; dose `meds` strings are split on `&`, `+`, a comma, or a
