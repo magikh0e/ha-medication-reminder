@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.49.0b2] - 2026-12-05
+Second beta of 0.49.0, the same as 0.49.0b1 plus the log fix below. Opt into beta versions for this repository in HACS to try it; the stable 0.48.x line is unaffected until 0.49.0 is released.
+
+### Fixed
+- A harmless but noisy error, "Unable to remove unknown job listener", no longer appears in the log when a medication supply entity is torn down (a configuration change reloads the entry, or Home Assistant restarts) after startup. The supply schedules a one-time startup catch-up that removes its own listener when it fires, which left a stale unsubscribe handle the entity still tried to cancel on teardown. The handle is now cleared once it fires. There was no functional impact: the catch-up still ran and supply counts were always correct.
+
 ## [0.49.0b1] - 2026-12-05
 First beta of 0.49.0. Opt into beta versions for this repository in HACS to try it; the stable 0.48.x line is unaffected until 0.49.0 is released.
 
