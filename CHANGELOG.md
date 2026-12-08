@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.49.0b3] - 2026-12-08
+Third beta of 0.49.0, the same as 0.49.0b2 plus the fix below. Opt into beta versions for this repository in HACS to try it; the stable 0.48.x line is unaffected until 0.49.0 is released.
+
+### Fixed
+- A logged as-needed (PRN) dose of a variable amount now records the amount you actually took. The "Log dose" button and the `log_dose` service recorded a fixed default instead of the live amount, so for a dose set to ask for its amount the supply came down by the wrong quantity, the "last taken" sensor stored the wrong amount, and an undo put the wrong quantity back (log 3, undo, and 1 returned instead of 3). The amount now follows what you set: an explicit value passed to the service, otherwise the dose's amount control, otherwise its configured amount. This is the Log-button counterpart to the mark-time amount fix in 0.48.2 (#71), and it makes the new PRN undo (#72) restore the exact amount logged. The `log_dose` service also gains an optional **Amount taken** field. (Reported by GitHub user masasin, #72.)
+
 ## [0.49.0b2] - 2026-12-05
 Second beta of 0.49.0, the same as 0.49.0b1 plus the log fix below. Opt into beta versions for this repository in HACS to try it; the stable 0.48.x line is unaffected until 0.49.0 is released.
 
