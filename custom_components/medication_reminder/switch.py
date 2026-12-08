@@ -15,7 +15,6 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import (
     config_validation as cv,
     entity_platform,
-    entity_registry as er,
 )
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
@@ -78,6 +77,7 @@ from .const import (
     relative_due_at,
     relative_offset_hours,
 )
+from .entity_helpers import read_amount_number
 
 
 @dataclass
@@ -396,19 +396,7 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
         """
         if not self._ask_units:
             return None
-        registry = er.async_get(self.hass)
-        amount_eid = registry.async_get_entity_id(
-            "number", DOMAIN, self._amount_unique_id
-        )
-        if not amount_eid:
-            return None
-        state = self.hass.states.get(amount_eid)
-        if state is None:
-            return None
-        try:
-            return max(0.0, float(state.state))
-        except (TypeError, ValueError):
-            return None
+        return read_amount_number(self.hass, self._amount_unique_id)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

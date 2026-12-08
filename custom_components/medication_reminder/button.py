@@ -30,6 +30,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import slugify
 
 from .const import (
+    CONF_ASK_UNITS,
     CONF_DOSES,
     CONF_DOSE_UNITS,
     CONF_MEDS,
@@ -53,6 +54,7 @@ from .const import (
     SERVICE_UNLOG_DOSE,
     partial_skip_meds,
 )
+from .entity_helpers import read_amount_number
 
 
 async def async_setup_entry(
@@ -84,7 +86,12 @@ async def async_setup_entry(
         meds = str(dose[CONF_MEDS])
         entities.append(
             MedicationLogDoseButton(
-                entry, patient, time, meds, dose.get(CONF_DOSE_UNITS)
+                entry,
+                patient,
+                time,
+                meds,
+                dose.get(CONF_DOSE_UNITS),
+                ask_units=bool(dose.get(CONF_ASK_UNITS, False)),
             )
         )
         entities.append(MedicationUnlogDoseButton(entry, patient, time, meds))
@@ -106,7 +113,10 @@ async def async_setup_entry(
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
         SERVICE_LOG_DOSE,
-        {vol.Optional("taken_at"): cv.datetime},
+        {
+            vol.Optional("taken_at"): cv.datetime,
+            vol.Optional("units"): vol.Coerce(float),
+        },
         "async_log_dose",
     )
     # Undo the most recent PRN log. Target an Undo dose button.
@@ -170,7 +180,13 @@ class MedicationRefillButton(ButtonEntity):
 
 
 class MedicationLogDoseButton(ButtonEntity):
-    """Record one as-needed (PRN) dose; decrements supply on every press."""
+    """Record one as-needed (PRN) dose; decrements supply on every press.
+
+    For an adjustable-quantity (ask-units) dose the amount logged is read live
+    from the dose's amount-input number at press time, the same number the dose
+    switch reads when marking given, so supply, the "last taken" history, and an
+    undo all carry the quantity actually taken rather than a fixed default.
+    """
 
     _attr_should_poll = False
     _attr_has_entity_name = True
@@ -183,10 +199,16 @@ class MedicationLogDoseButton(ButtonEntity):
         time: str,
         meds: str,
         dose_units: float = 0,
+        ask_units: bool = False,
     ) -> None:
         self._patient = patient
         self._meds = meds
         self._dose_units = float(dose_units or 0)
+        self._ask_units = bool(ask_units)
+        # The sibling amount-input number (created only for ask_units doses),
+        # read at log time. Same id the amount number registers under and the
+        # dose switch reads, so the three stay in step.
+        self._amount_unique_id = f"{entry.entry_id}_amount_{slugify(time + '_' + meds)}"
         self._attr_name = f"Log {meds} dose"
         self._attr_unique_id = f"{entry.entry_id}_logdose_{slugify(time + '_' + meds)}"
         self._attr_device_info = {
@@ -195,26 +217,48 @@ class MedicationLogDoseButton(ButtonEntity):
             "manufacturer": "Medication Reminder",
         }
 
+    def _read_amount(self) -> float | None:
+        """The live value of this dose's amount-input number, or None.
+
+        None when the dose is not an adjustable-quantity one or the number is
+        unavailable, so logging falls back to the configured per-dose amount.
+        Mirrors the dose switch's mark-time read.
+        """
+        if not self._ask_units:
+            return None
+        return read_amount_number(self.hass, self._amount_unique_id)
+
     async def async_press(self) -> None:
         """Log one dose taken now (button tap); records the current time."""
         await self.async_log_dose(taken_at=None)
 
-    async def async_log_dose(self, taken_at: datetime | None = None) -> None:
-        """Log one dose taken, optionally at a specified time.
+    async def async_log_dose(
+        self, taken_at: datetime | None = None, units: float | None = None
+    ) -> None:
+        """Log one dose taken, optionally at a specified time and amount.
 
         `taken_at` lets you record a dose that was taken earlier than now (the
-        "Specify Time" counterpart to a plain button tap). Matching supplies
-        decrement by their per-dose amount on every call. The recorded time is
+        "Specify Time" counterpart to a plain button tap). The recorded time is
         carried on the event as `logged_at` (ISO), which the "last taken" sensor
         reads.
+
+        The amount logged is resolved as: an explicit `units` value (from the
+        service) first, then the dose's live amount-input number for an
+        adjustable-quantity dose, then the configured per-dose amount. It is
+        carried on the event as `dose_units` so the supply decrement, the
+        last-taken history, and any later undo all use the amount actually
+        taken.
         """
         when = dt_util.as_local(taken_at) if taken_at else dt_util.now()
+        amount = units if units is not None else self._read_amount()
+        if amount is None:
+            amount = self._dose_units
         self.hass.bus.async_fire(
             EVENT_DOSE_LOGGED,
             {
                 "patient": self._patient,
                 "medications": self._meds,
-                "dose_units": self._dose_units,
+                "dose_units": amount,
                 "logged_at": when.isoformat(),
             },
         )
