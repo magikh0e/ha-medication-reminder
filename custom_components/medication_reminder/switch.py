@@ -15,7 +15,6 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import (
     config_validation as cv,
     entity_platform,
-    entity_registry as er,
 )
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
@@ -31,6 +30,7 @@ from .const import (
     CONF_DAYS,
     CONF_DOSES,
     CONF_DOSE_UNITS,
+    CONF_ALERT_LEVEL,
     CONF_END_DATE,
     CONF_INTERVAL_DAYS,
     CONF_MEDS,
@@ -46,6 +46,7 @@ from .const import (
     CONF_SCHEDULE_TYPE,
     CONF_TIME,
     CONF_TIME_FORMAT,
+    DEFAULT_ALERT_LEVEL,
     DEFAULT_CYCLE_OFF,
     DEFAULT_CYCLE_ON,
     DEFAULT_DAYS,
@@ -76,6 +77,7 @@ from .const import (
     relative_due_at,
     relative_offset_hours,
 )
+from .entity_helpers import read_amount_number
 
 
 @dataclass
@@ -278,6 +280,12 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
         # dose_time ("HH:MM") on the right medication day when the reset is not
         # midnight (a dose before the reset belongs to the previous day).
         self._reset_time = str(entry.options.get(CONF_RESET_TIME, DEFAULT_RESET_TIME))
+        # Per-patient reminder urgency (default / time_sensitive / critical), read
+        # by the reminder blueprint to set the notification's push urgency. Read
+        # straight from options like reset_time, so no extra constructor argument.
+        self._alert_level = str(
+            entry.options.get(CONF_ALERT_LEVEL, DEFAULT_ALERT_LEVEL)
+        )
         self._month_days = dose.get(CONF_MONTH_DAYS) or list(DEFAULT_MONTH_DAYS)
         # Relative / interval chain (one switch per daily occurrence): position 0
         # is the fixed anchor, positions 1.. are legs timed from the previous
@@ -388,19 +396,7 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
         """
         if not self._ask_units:
             return None
-        registry = er.async_get(self.hass)
-        amount_eid = registry.async_get_entity_id(
-            "number", DOMAIN, self._amount_unique_id
-        )
-        if not amount_eid:
-            return None
-        state = self.hass.states.get(amount_eid)
-        if state is None:
-            return None
-        try:
-            return max(0.0, float(state.state))
-        except (TypeError, ValueError):
-            return None
+        return read_amount_number(self.hass, self._amount_unique_id)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -437,6 +433,7 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
             "nag_minutes": self._nag_minutes,
             "nag_interval": self._nag_interval,
             "time_format": self._time_format,
+            "alert_level": self._alert_level,
             "reset_time": self._reset_time,
             "given_at": self._given_at,
             # Suspended until resumed: no reminders, not overdue, left out of the

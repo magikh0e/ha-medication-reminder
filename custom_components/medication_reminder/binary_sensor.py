@@ -37,21 +37,30 @@ from .const import (
     CONF_RESET_TIME,
     CONF_SCHEDULE_TYPE,
     CONF_SUPPLIES,
+    CONF_SUPPLY_EXPIRY,
     CONF_TIME,
     DEFAULT_PATIENT_TYPE,
     DEFAULT_RESET_TIME,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DOMAIN,
     EVENT_DOSE_LOGGED,
+    EVENT_DOSE_UNLOGGED,
     PATIENT_ICONS,
     SCHEDULE_PRN,
+    classify_expiries,
+    days_until_phrase,
+    dose_cap_window_hours,
     dose_handled,
     dose_max_per_day,
     dose_min_interval_hours,
     dose_over_cap,
     dose_too_soon,
+    doses_in_window,
     is_due,
     med_day,
     next_dose_allowed,
+    next_window_reset,
+    prune_window,
     reset_hms,
 )
 
@@ -75,9 +84,15 @@ async def async_setup_entry(
         NeedsAttentionBinarySensor(entry, patient, reset_time),
     ]
     # Only expose the supply-low sensor when supplies are configured.
-    if entry.options.get(CONF_SUPPLIES):
+    supplies = entry.options.get(CONF_SUPPLIES) or []
+    if supplies:
         notify_target = entry.options.get(CONF_NOTIFY, "")
         entities.append(SuppliesLowBinarySensor(entry, patient, notify_target))
+        # The expiring sensor only appears once at least one supply tracks an
+        # expiry date, so supply setups that do not use it get no idle sensor.
+        # Editing a supply to add an expiry reloads the entry, which creates it.
+        if any(s.get(CONF_SUPPLY_EXPIRY) for s in supplies):
+            entities.append(SuppliesExpiringBinarySensor(entry, patient, notify_target))
     # Over-dose guard: one per as-needed (PRN) dose that sets a minimum interval
     # between doses or a daily cap.
     for dose in entry.options.get(CONF_DOSES, []):
@@ -96,6 +111,7 @@ async def async_setup_entry(
                 min_interval,
                 max_per_day,
                 reset_time,
+                dose_cap_window_hours(dose),
             )
         )
     async_add_entities(entities)
@@ -386,13 +402,33 @@ class SuppliesLowBinarySensor(BinarySensorEntity):
             except (ValueError, TypeError):
                 return state.state
 
+        low_list = [f"{s.attributes.get('medication')}: {_left(s)} left" for s in low]
+        out_list = [s.attributes.get("medication") for s in out]
+
+        # A single readable line naming what needs attention, so a dashboard
+        # markdown card or an external display can show the cause without having
+        # to template the lists below. Reads "All supplies OK" when nothing is
+        # low, matching the sensor being off.
+        parts = []
+        if low:
+            parts.append(
+                "Low: "
+                + ", ".join(
+                    f"{s.attributes.get('medication')} ({_left(s)} left)" for s in low
+                )
+            )
+        if out_list:
+            parts.append("Out of refills: " + ", ".join(out_list))
+        reason = ". ".join(parts) + "." if parts else "All supplies OK"
+
         return {
             "patient": self._patient,
             "notify_service": self._notify,
+            "reason": reason,
             "low_count": len(low),
-            "low": [f"{s.attributes.get('medication')}: {_left(s)} left" for s in low],
+            "low": low_list,
             "refills_out_count": len(out),
-            "refills_out": [s.attributes.get("medication") for s in out],
+            "refills_out": out_list,
         }
 
     async def async_added_to_hass(self) -> None:
@@ -414,13 +450,116 @@ class SuppliesLowBinarySensor(BinarySensorEntity):
         )
 
 
+class SuppliesExpiringBinarySensor(BinarySensorEntity):
+    """Problem sensor: on (red) when any of this patient's supplies is expired
+    or within its expiry warning window.
+
+    Reads the per-medication supply numbers' raw ``expiry_date`` /
+    ``expiry_warn_days`` attributes and recomputes the status against now on a
+    timer, so it trips on the date alone even when a supply is otherwise
+    untouched. Mirrors the supplies-low sensor's shape (lists + a reason line).
+    """
+
+    _attr_should_poll = False
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:calendar-alert"
+
+    def __init__(self, entry: ConfigEntry, patient: str, notify_target: str) -> None:
+        self._patient = patient
+        self._notify = notify_target
+        self._attr_name = "Supplies expiring"
+        self._attr_unique_id = f"{entry.entry_id}_supplies_expiring"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": patient,
+            "manufacturer": "Medication Reminder",
+        }
+
+    def _specs(self) -> list:
+        """(medication, expiry_iso, warn_days) for this patient's supplies that
+        track an expiry date."""
+        specs = []
+        for s in self.hass.states.async_all("number"):
+            if s.attributes.get("patient") != self._patient:
+                continue
+            if s.attributes.get("medication") is None:
+                continue
+            expiry = s.attributes.get("expiry_date")
+            if not expiry:
+                continue
+            specs.append(
+                (
+                    s.attributes.get("medication"),
+                    expiry,
+                    s.attributes.get(
+                        "expiry_warn_days", DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+                    ),
+                )
+            )
+        return specs
+
+    @property
+    def is_on(self) -> bool:
+        expired, expiring, _ = classify_expiries(self._specs(), dt_util.now())
+        return bool(expired or expiring)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        expired, expiring, reason = classify_expiries(self._specs(), dt_util.now())
+        return {
+            "patient": self._patient,
+            "notify_service": self._notify,
+            "reason": reason,
+            "expired_count": len(expired),
+            "expired": expired,
+            "expiring_count": len(expiring),
+            "expiring_soon": [
+                f"{med} ({days_until_phrase(days)})" for med, days in expiring
+            ],
+        }
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+
+        @callback
+        def _on_state_changed(event: Event) -> None:
+            if not event.data.get("entity_id", "").startswith("number."):
+                return
+            new = event.data.get("new_state")
+            if new is None or (
+                new.attributes.get("patient") == self._patient
+                and new.attributes.get("medication") is not None
+            ):
+                self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen("state_changed", _on_state_changed)
+        )
+        # Re-evaluate on the clock too, so an expiry crossing its warn window or
+        # lapsing trips the sensor without waiting for a supply state write.
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._tick, _CHECK_INTERVAL)
+        )
+
+    @callback
+    def _tick(self, _now: Any = None) -> None:
+        self.async_write_ha_state()
+
+
 class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
     """Over-dose guard for one as-needed (PRN) dose.
 
     A `problem` sensor that is on when taking another dose right now would be too
     soon (within the configured minimum interval since the last log) or would
-    exceed the daily cap. It only warns; the Log dose button and the log_dose
-    service never block. Restart-safe.
+    exceed the cap. It only warns; the Log dose button and the log_dose service
+    never block. Restart-safe.
+
+    The cap is measured one of two ways. By default it counts doses since the
+    daily reset time (`cap_window_hours == 0`). When a rolling window is set, it
+    counts them over a trailing window of that many hours instead, so the cap is
+    "no more than max in any N hours". The minimum interval is the same either
+    way.
     """
 
     _attr_should_poll = False
@@ -437,15 +576,19 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         min_interval_hours: float,
         max_per_day: int,
         reset_time: str,
+        cap_window_hours: int = 0,
     ) -> None:
         self._patient = patient
         self._meds = meds
         self._min_interval = min_interval_hours
         self._max_per_day = max_per_day
         self._reset_time = reset_time
+        self._cap_window = cap_window_hours
+        self._rolling = cap_window_hours > 0
         self._last_taken: datetime | None = None
         self._count = 0
         self._period: str | None = None
+        self._timestamps: list[datetime] = []
         self._attr_name = f"{meds} dose guard"
         self._attr_unique_id = (
             f"{entry.entry_id}_doseguard_{slugify(time + '_' + meds)}"
@@ -465,32 +608,49 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             self._period = cur
             self._count = 0
 
+    def _cap_count(self, now: datetime) -> int:
+        """Doses counting toward the cap right now: the trailing-window count
+        when a rolling window is set, otherwise the daily count."""
+        if self._rolling:
+            return doses_in_window(self._timestamps, self._cap_window, now)
+        return self._count
+
     @property
     def is_on(self) -> bool:
         now = dt_util.now()
         return dose_too_soon(
             self._last_taken, self._min_interval, now
-        ) or dose_over_cap(self._count, self._max_per_day)
+        ) or dose_over_cap(self._cap_count(now), self._max_per_day)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         now = dt_util.now()
+        count = self._cap_count(now)
         allowed = next_dose_allowed(self._last_taken, self._min_interval)
-        return {
+        attrs = {
             "patient": self._patient,
             "medications": self._meds,
             "too_soon": dose_too_soon(self._last_taken, self._min_interval, now),
-            "over_cap": dose_over_cap(self._count, self._max_per_day),
+            "over_cap": dose_over_cap(count, self._max_per_day),
             "min_interval_hours": self._min_interval,
             "max_per_day": self._max_per_day,
-            "doses_today": self._count,
+            "doses_today": count,
             "remaining_today": (
-                max(self._max_per_day - self._count, 0) if self._max_per_day else None
+                max(self._max_per_day - count, 0) if self._max_per_day else None
             ),
             "next_allowed": allowed.isoformat() if allowed else None,
             "last_taken": self._last_taken.isoformat() if self._last_taken else None,
             "period": self._period,
         }
+        # In rolling mode "doses_today"/"remaining_today" above already carry the
+        # window count; add the window specifics and drop the daily period.
+        if self._rolling:
+            reset = next_window_reset(self._timestamps, self._cap_window, now)
+            attrs["period"] = None
+            attrs["cap_window_hours"] = self._cap_window
+            attrs["next_reset"] = reset.isoformat() if reset else None
+            attrs["window_log"] = [t.isoformat() for t in self._timestamps]
+        return attrs
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -500,7 +660,15 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             lt = last.attributes.get("last_taken")
             if lt:
                 self._last_taken = dt_util.parse_datetime(lt)
-            if last.attributes.get("period") == cur:
+            if self._rolling:
+                restored = [
+                    dt_util.parse_datetime(x)
+                    for x in (last.attributes.get("window_log") or [])
+                ]
+                self._timestamps = prune_window(
+                    restored, self._cap_window, dt_util.now()
+                )
+            elif last.attributes.get("period") == cur:
                 try:
                     self._count = int(last.attributes.get("doses_today") or 0)
                 except (ValueError, TypeError):
@@ -508,6 +676,9 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
         self._period = cur
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
+        )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
         )
         h, m, s = reset_hms(self._reset_time)
         self.async_on_remove(
@@ -528,18 +699,68 @@ class DoseGuardBinarySensor(RestoreEntity, BinarySensorEntity):
             or data.get("medications") != self._meds
         ):
             return
-        self._roll()
-        when = dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
-        self._last_taken = dt_util.as_local(when)
-        self._count += 1
+        when = dt_util.as_local(
+            dt_util.parse_datetime(data.get("logged_at") or "") or dt_util.now()
+        )
+        self._last_taken = when
+        if self._rolling:
+            self._timestamps = prune_window(
+                self._timestamps + [when], self._cap_window, dt_util.now()
+            )
+        else:
+            self._roll()
+            self._count += 1
+        self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Roll the guard back one step when a PRN log is undone.
+
+        Rolling mode drops the matching timestamp from the window; daily mode
+        steps the count down (only for a dose in the current period) and
+        restores the previous last-taken time, so an accidental log that tripped
+        `too_soon` or `over_cap` clears."""
+        data = event.data
+        if (
+            data.get("patient") != self._patient
+            or data.get("medications") != self._meds
+        ):
+            return
+        removed = dt_util.parse_datetime(data.get("logged_at") or "")
+        if self._rolling:
+            ts = list(self._timestamps)
+            target = dt_util.as_local(removed) if removed else None
+            if target in ts:
+                ts.remove(target)
+            elif ts:
+                ts.pop()  # fall back to dropping the most recent
+            self._timestamps = prune_window(ts, self._cap_window, dt_util.now())
+            self._last_taken = self._timestamps[-1] if self._timestamps else None
+        else:
+            self._roll()
+            if (
+                removed is not None
+                and med_day(dt_util.as_local(removed), self._reset_time).isoformat()
+                == self._period
+            ):
+                self._count = max(self._count - 1, 0)
+            prev = dt_util.parse_datetime(data.get("previous_logged_at") or "")
+            self._last_taken = dt_util.as_local(prev) if prev else None
         self.async_write_ha_state()
 
     @callback
     def _on_reset(self, _now: datetime) -> None:
+        # The rolling window self-prunes; only the daily counter resets here.
+        if self._rolling:
+            return
         self._period = self._period_key()
         self._count = 0
         self.async_write_ha_state()
 
     @callback
     def _tick(self, _now: datetime) -> None:
+        if self._rolling:
+            self._timestamps = prune_window(
+                self._timestamps, self._cap_window, dt_util.now()
+            )
         self.async_write_ha_state()

@@ -17,6 +17,11 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_ANCHOR_DATE,
+    ALERT_LEVEL_CRITICAL,
+    ALERT_LEVEL_DEFAULT,
+    ALERT_LEVEL_TIME_SENSITIVE,
+    CONF_ALERT_LEVEL,
+    CONF_CAP_WINDOW_HOURS,
     CONF_CYCLE_OFF,
     CONF_ASK_UNITS,
     CONF_CYCLE_ON,
@@ -52,6 +57,9 @@ from .const import (
     CONF_SKIP_BUTTONS,
     CONF_SUPPLIES,
     CONF_SUPPLY_COST,
+    CONF_SUPPLY_EXPIRY,
+    CONF_SUPPLY_EXPIRY_WARN_DAYS,
+    CONF_SUPPLY_LOT,
     CONF_SUPPLY_MED,
     CONF_SUPPLY_PER_DOSE,
     CONF_SUPPLY_REFILLS,
@@ -68,6 +76,7 @@ from .const import (
     DEFAULT_DAYS,
     DEFAULT_DOSE_UNITS,
     DEFAULT_INTERVAL_DAYS,
+    DEFAULT_CAP_WINDOW_HOURS,
     DEFAULT_MAX_PER_DAY,
     DEFAULT_MIN_INTERVAL_HOURS,
     DEFAULT_MONTH_DAYS,
@@ -83,11 +92,13 @@ from .const import (
     DEFAULT_SKIP_BUTTONS,
     DEFAULT_SCHEDULE_TYPE,
     DEFAULT_SUPPLY_COST,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DEFAULT_SUPPLY_PER_DOSE,
     DEFAULT_SUPPLY_REFILLS,
     DEFAULT_SUPPLY_REFILL_ADD,
     DEFAULT_SUPPLY_REFILL_TO,
     DEFAULT_SUPPLY_THRESHOLD,
+    DEFAULT_ALERT_LEVEL,
     DEFAULT_SUPPLY_UNITS,
     DEFAULT_TIME_FORMAT,
     DOMAIN,
@@ -141,6 +152,33 @@ def _time_format_selector() -> selector.SelectSelector:
             options=[
                 {"value": "12h", "label": "12-hour (2:00 PM)"},
                 {"value": "24h", "label": "24-hour (14:00)"},
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _alert_level_selector() -> selector.SelectSelector:
+    """How hard this patient's reminders push through silent / Do Not Disturb.
+
+    The reminder blueprint reads this and sets the notification's iOS
+    interruption-level and Android channel/importance accordingly.
+    """
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                {
+                    "value": ALERT_LEVEL_DEFAULT,
+                    "label": "Default (normal notification)",
+                },
+                {
+                    "value": ALERT_LEVEL_TIME_SENSITIVE,
+                    "label": "Time-sensitive (plays a sound, breaks through)",
+                },
+                {
+                    "value": ALERT_LEVEL_CRITICAL,
+                    "label": "Critical (overrides silent & Do Not Disturb)",
+                },
             ],
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
@@ -282,6 +320,20 @@ def _max_per_day_selector() -> selector.NumberSelector:
     )
 
 
+def _cap_window_selector() -> selector.NumberSelector:
+    """How the cap is measured: 0 counts per day (reset time), a positive value
+    counts over a rolling window of that many hours instead."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=168,
+            step=1,
+            mode=selector.NumberSelectorMode.BOX,
+            unit_of_measurement="hours",
+        )
+    )
+
+
 def _minutes_selector(low: int, high: int) -> selector.NumberSelector:
     """A minutes number box in steps of 5."""
     return selector.NumberSelector(
@@ -341,6 +393,28 @@ def _amount_selector() -> selector.NumberSelector:
     )
 
 
+def _date_selector() -> selector.DateSelector:
+    """A date picker for a supply's expiry; yields an ISO date string."""
+    return selector.DateSelector()
+
+
+def _lot_selector() -> selector.TextSelector:
+    """A free-text box for a supply's batch/LOT identifier."""
+    return selector.TextSelector()
+
+
+def _warn_days_selector() -> selector.NumberSelector:
+    """A whole-day box for how far ahead of expiry to start warning."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=365,
+            step=1,
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
 class MedicationReminderConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Initial flow: one config entry per patient (pet or person)."""
 
@@ -366,6 +440,7 @@ class MedicationReminderConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_NAG_MINUTES: DEFAULT_NAG_MINUTES,
                     CONF_NAG_INTERVAL: DEFAULT_NAG_INTERVAL,
                     CONF_TIME_FORMAT: DEFAULT_TIME_FORMAT,
+                    CONF_ALERT_LEVEL: DEFAULT_ALERT_LEVEL,
                 },
             )
         schema = vol.Schema(
@@ -540,6 +615,9 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             dose[CONF_MAX_PER_DAY] = int(
                 user_input.get(CONF_MAX_PER_DAY, DEFAULT_MAX_PER_DAY)
             )
+            dose[CONF_CAP_WINDOW_HOURS] = int(
+                user_input.get(CONF_CAP_WINDOW_HOURS, DEFAULT_CAP_WINDOW_HOURS)
+            )
         else:
             dose[CONF_DAYS] = user_input.get(CONF_DAYS) or list(DEFAULT_DAYS)
         # Start date (anchor): honoured as a universal "no reminders before this
@@ -655,6 +733,10 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                 CONF_MAX_PER_DAY,
                 default=int(_val(CONF_MAX_PER_DAY, DEFAULT_MAX_PER_DAY)),
             ): _max_per_day_selector(),
+            vol.Optional(
+                CONF_CAP_WINDOW_HOURS,
+                default=int(_val(CONF_CAP_WINDOW_HOURS, DEFAULT_CAP_WINDOW_HOURS)),
+            ): _cap_window_selector(),
             vol.Optional(
                 CONF_DOSE_UNITS,
                 default=float(_val(CONF_DOSE_UNITS, DEFAULT_DOSE_UNITS)),
@@ -961,6 +1043,16 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             CONF_SUPPLY_REFILL_ADD: bool(user_input.get(CONF_SUPPLY_REFILL_ADD, False)),
             CONF_SUPPLY_COST: float(user_input.get(CONF_SUPPLY_COST, 0) or 0),
             CONF_SUPPLY_REFILLS: int(user_input.get(CONF_SUPPLY_REFILLS, 0) or 0),
+            CONF_SUPPLY_EXPIRY: str(
+                user_input.get(CONF_SUPPLY_EXPIRY, "") or ""
+            ).strip(),
+            CONF_SUPPLY_LOT: str(user_input.get(CONF_SUPPLY_LOT, "") or "").strip(),
+            CONF_SUPPLY_EXPIRY_WARN_DAYS: int(
+                user_input.get(
+                    CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+                )
+                or DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+            ),
         }
 
     def _save_supply(
@@ -985,6 +1077,18 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(CONF_SUPPLY_UNIT, default=str(s[CONF_SUPPLY_UNIT]))
             if s.get(CONF_SUPPLY_UNIT)
             else vol.Optional(CONF_SUPPLY_UNIT)
+        )
+        # Expiry date and batch/LOT: pre-filled only when already set, so a new
+        # supply leaves them blank (untracked) rather than forcing a value.
+        expiry_marker = (
+            vol.Optional(CONF_SUPPLY_EXPIRY, default=str(s[CONF_SUPPLY_EXPIRY]))
+            if s.get(CONF_SUPPLY_EXPIRY)
+            else vol.Optional(CONF_SUPPLY_EXPIRY)
+        )
+        lot_marker = (
+            vol.Optional(CONF_SUPPLY_LOT, default=str(s[CONF_SUPPLY_LOT]))
+            if s.get(CONF_SUPPLY_LOT)
+            else vol.Optional(CONF_SUPPLY_LOT)
         )
         return {
             vol.Required(
@@ -1016,6 +1120,14 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                 CONF_SUPPLY_REFILLS,
                 default=int(s.get(CONF_SUPPLY_REFILLS, DEFAULT_SUPPLY_REFILLS)),
             ): _count_selector(),
+            expiry_marker: _date_selector(),
+            lot_marker: _lot_selector(),
+            vol.Optional(
+                CONF_SUPPLY_EXPIRY_WARN_DAYS,
+                default=int(
+                    s.get(CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS)
+                ),
+            ): _warn_days_selector(),
         }
 
     def _add_supply_schema(self, med_names: list[str], d: dict[str, Any]) -> vol.Schema:
@@ -1225,6 +1337,7 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
             options[CONF_NAG_MINUTES] = int(user_input[CONF_NAG_MINUTES])
             options[CONF_NAG_INTERVAL] = int(user_input[CONF_NAG_INTERVAL])
             options[CONF_TIME_FORMAT] = user_input[CONF_TIME_FORMAT]
+            options[CONF_ALERT_LEVEL] = user_input[CONF_ALERT_LEVEL]
             options[CONF_SKIP_BUTTONS] = bool(user_input.get(CONF_SKIP_BUTTONS, False))
             options[CONF_PLAN_VIEW] = bool(user_input.get(CONF_PLAN_VIEW, False))
             options[CONF_PAUSE_SWITCHES] = bool(
@@ -1260,6 +1373,10 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                     CONF_TIME_FORMAT,
                     default=opts.get(CONF_TIME_FORMAT, DEFAULT_TIME_FORMAT),
                 ): _time_format_selector(),
+                vol.Required(
+                    CONF_ALERT_LEVEL,
+                    default=opts.get(CONF_ALERT_LEVEL, DEFAULT_ALERT_LEVEL),
+                ): _alert_level_selector(),
                 vol.Required(
                     CONF_RESET_TIME,
                     default=opts.get(CONF_RESET_TIME, DEFAULT_RESET_TIME),

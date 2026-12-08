@@ -34,6 +34,7 @@ Decrement rules (deliberately simple and safe):
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -58,6 +59,9 @@ from .const import (
     CONF_SCHEDULE_TYPE,
     CONF_SUPPLIES,
     CONF_SUPPLY_COST,
+    CONF_SUPPLY_EXPIRY,
+    CONF_SUPPLY_EXPIRY_WARN_DAYS,
+    CONF_SUPPLY_LOT,
     CONF_SUPPLY_MED,
     CONF_SUPPLY_PER_DOSE,
     CONF_SUPPLY_REFILLS,
@@ -69,6 +73,7 @@ from .const import (
     CONF_TIME,
     DEFAULT_RESET_TIME,
     DEFAULT_SUPPLY_COST,
+    DEFAULT_SUPPLY_EXPIRY_WARN_DAYS,
     DEFAULT_SUPPLY_PER_DOSE,
     DEFAULT_SUPPLY_REFILLS,
     DEFAULT_SUPPLY_REFILL_ADD,
@@ -78,11 +83,13 @@ from .const import (
     DOMAIN,
     EVENT_DOSE_LOGGED,
     EVENT_DOSE_UNDONE,
+    EVENT_DOSE_UNLOGGED,
     EVENT_SUPPLY_REFILL,
     SCHEDULE_PRN,
     apply_consumption,
     dose_consumption,
     doses_per_week,
+    expiry_status,
     in_schedule_window,
     med_day,
     med_skipped,
@@ -179,10 +186,23 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             supply.get(CONF_SUPPLY_REFILLS, DEFAULT_SUPPLY_REFILLS) or 0
         )
         self._refills_remaining = self._refills_cfg
+        # Optional expiry of the stock on hand (ISO date, "" = untracked), its
+        # batch/LOT, and how many days ahead of expiry to start warning. Expiry
+        # and LOT are config-driven (edited in Edit Supply, like the baseline
+        # count): a refill that brings a new package updates them there.
+        self._expiry = str(supply.get(CONF_SUPPLY_EXPIRY, "") or "").strip()
+        self._lot = str(supply.get(CONF_SUPPLY_LOT, "") or "").strip()
+        self._expiry_warn_days = int(
+            supply.get(CONF_SUPPLY_EXPIRY_WARN_DAYS, DEFAULT_SUPPLY_EXPIRY_WARN_DAYS)
+            or DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+        )
         # dose entity_id -> medication-day already counted, to avoid double-count.
         self._consumed: dict[str, str] = {}
         # dose entity_id -> amount decremented today, so an un-mark restores exactly.
         self._consumed_amount: dict[str, float] = {}
+        # Unsub for the one-time "HA started" catch-up listener, held only while
+        # the event is still pending so teardown does not call a stale unsub.
+        self._started_unsub: Callable[[], None] | None = None
         self._attr_name = f"{self._med} supply"
         self._attr_unique_id = f"{entry.entry_id}_supply_{slugify(self._med)}"
         self._attr_device_info = {
@@ -227,6 +247,19 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             attrs["refills_remaining"] = self._refills_remaining
             attrs["refills_configured"] = self._refills_cfg
             attrs["refills_out"] = self._refills_remaining <= 0
+        if self._lot:
+            attrs["lot"] = self._lot
+        if self._expiry:
+            # expiry_date (raw ISO) and expiry_warn_days are config values the
+            # supplies-expiring sensor reads to recompute status on its own timer,
+            # so the alert trips on the date alone. The computed fields here are a
+            # convenience for dashboards; they refresh on each state write (like
+            # est_runout_date), so between writes days_until_expiry can be a day
+            # stale. Lean on the binary sensor for alerting, not these.
+            attrs["expiry_warn_days"] = self._expiry_warn_days
+            attrs.update(
+                expiry_status(self._expiry, self._expiry_warn_days, dt_util.now())
+            )
         return attrs
 
     def _doses_left(self) -> int | None:
@@ -308,6 +341,9 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_DOSE_LOGGED, self._on_dose_logged)
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_DOSE_UNLOGGED, self._on_dose_unlogged)
+        )
         # Catch up any dose marked given for the current medication day that was
         # not counted live, e.g. a decrement lost when a mark landed during an
         # entry reload or a restart before this entity was listening. The ledger
@@ -317,11 +353,16 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         if self.hass.state is CoreState.running:
             self.async_on_remove(async_call_later(self.hass, 5, self._reconcile))
         else:
-            self.async_on_remove(
-                self.hass.bus.async_listen_once(
-                    EVENT_HOMEASSISTANT_STARTED, self._reconcile
-                )
+            # async_listen_once removes its own listener when it fires, which
+            # leaves the unsub it returned stale. Registering that stale unsub
+            # with async_on_remove makes teardown (an entry reload or shutdown
+            # after HA has started) try to remove an already-gone listener and
+            # log "Unable to remove unknown job listener". Track the unsub and
+            # cancel it only while the event is still pending instead.
+            self._started_unsub = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, self._reconcile_on_started
             )
+            self.async_on_remove(self._cancel_started)
 
     @callback
     def _on_dose_logged(self, event: Event) -> None:
@@ -329,8 +370,8 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
 
         Unlike the switch-driven decrement this has no is_due gate and no
         once-per-day guard, so a PRN med taken several times a day is counted
-        on every press. There is no automatic undo; adjust the supply number
-        directly if a press was a mistake."""
+        on every press. An accidental press can be walked back with the dose's
+        Undo button or the unlog_dose service, which restores this amount."""
         if event.data.get("patient") != self._patient:
             return
         meds = event.data.get("medications")
@@ -338,6 +379,22 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             return
         amount = dose_consumption(event.data.get("dose_units"), self._per_dose)
         self._value, _ = apply_consumption(self._value, amount)
+        self.async_write_ha_state()
+
+    @callback
+    def _on_dose_unlogged(self, event: Event) -> None:
+        """Put back the units an undone PRN log removed (capped at the max).
+
+        Mirrors `_on_dose_logged`: the undo event carries the same `dose_units`,
+        so the add-back equals the original decrement when the per-dose amount
+        is unchanged. Capped so it can never read above the configured maximum."""
+        if event.data.get("patient") != self._patient:
+            return
+        meds = event.data.get("medications")
+        if meds is None or not meds_contains(meds, self._med):
+            return
+        amount = dose_consumption(event.data.get("dose_units"), self._per_dose)
+        self._value = min(self._attr_native_max_value, self._value + amount)
         self.async_write_ha_state()
 
     @callback
@@ -394,6 +451,23 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         if old is None or new is None or old.state != "off" or new.state != "on":
             return
         self._consume_for_state(new, source="mark")
+
+    @callback
+    def _reconcile_on_started(self, _event: Any = None) -> None:
+        """Run the startup catch-up when HA finishes starting. The one-time
+        listener has already removed itself by the time this fires, so drop the
+        now-stale unsub before teardown would otherwise call it."""
+        self._started_unsub = None
+        self._reconcile()
+
+    @callback
+    def _cancel_started(self) -> None:
+        """Teardown hook: cancel the pending start listener, but only while it is
+        still pending. Once it has fired it removed itself, so calling the unsub
+        again would log 'Unable to remove unknown job listener'."""
+        if self._started_unsub is not None:
+            self._started_unsub()
+            self._started_unsub = None
 
     @callback
     def _reconcile(self, _now: Any = None) -> None:

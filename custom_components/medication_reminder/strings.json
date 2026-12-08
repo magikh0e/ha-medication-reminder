@@ -84,6 +84,7 @@
           "anchor_date": "Start date (optional; no reminders before this date)",
           "min_interval_hours": "Minimum hours between doses (as-needed only; 0 = no limit)",
           "max_per_day": "Max doses per day (as-needed only; 0 = no limit)",
+          "cap_window_hours": "Cap window (as-needed only; 0 = per day, otherwise rolling hours)",
           "dose_units": "Units consumed (this dose)",
           "ask_units": "Ask for amount when marking",
           "additional_times": "Additional times (optional)",
@@ -93,6 +94,7 @@
           "meds": "Separate multiple medications with &, +, or a comma. A slash only splits with spaces around it, so a name like 'Carbimazol 5mg (1/2)' stays whole.",
           "min_interval_hours": "For an as-needed medication, warn (never block) when it is logged again sooner than this many hours, e.g. a pain med no less than 4 hours apart.",
           "max_per_day": "For an as-needed medication, warn once this many doses have been logged today.",
+          "cap_window_hours": "How the cap is counted. 0 counts doses since the daily reset time. A number counts them over a rolling window of that many hours instead, so the cap means no more than the max in any N hours, e.g. 24. The minimum interval is unchanged.",
           "relative_offset_hours": "For the relative/interval option: the first dose is at the time above, then each later dose becomes due this many hours after you mark the previous one taken, up to the doses-per-day count, resetting the next day. Good for 'every N hours' courses like antibiotics.",
           "dose_units": "Overrides the medication's default units per dose, for this dose only. Leave 0 to use the default; use decimals like 0.5 for half a pill.",
           "ask_units": "Turn on for a medication whose dose varies (e.g. adjusted from a reading). It adds an amount field you set before marking the dose given, and the supply decrements by that amount instead of the configured one. Off = always use the configured amount.",
@@ -122,6 +124,7 @@
           "anchor_date": "Start date (optional; no reminders before this date)",
           "min_interval_hours": "Minimum hours between doses (as-needed only; 0 = no limit)",
           "max_per_day": "Max doses per day (as-needed only; 0 = no limit)",
+          "cap_window_hours": "Cap window (as-needed only; 0 = per day, otherwise rolling hours)",
           "dose_units": "Units consumed (this dose)",
           "ask_units": "Ask for amount when marking",
           "end_date": "End date (optional; no reminders after it)"
@@ -130,6 +133,7 @@
           "meds": "Separate multiple medications with &, +, or a comma. A slash only splits with spaces around it, so a name like 'Carbimazol 5mg (1/2)' stays whole.",
           "min_interval_hours": "For an as-needed medication, warn (never block) when it is logged again sooner than this many hours, e.g. a pain med no less than 4 hours apart.",
           "max_per_day": "For an as-needed medication, warn once this many doses have been logged today.",
+          "cap_window_hours": "How the cap is counted. 0 counts doses since the daily reset time. A number counts them over a rolling window of that many hours instead, so the cap means no more than the max in any N hours, e.g. 24. The minimum interval is unchanged.",
           "relative_offset_hours": "For the relative/interval option: the first dose is at the time above, then each later dose becomes due this many hours after you mark the previous one taken, up to the doses-per-day count, resetting the next day. Good for 'every N hours' courses like antibiotics.",
           "dose_units": "Overrides the medication's default units per dose, for this dose only. Leave 0 to use the default; use decimals like 0.5 for half a pill.",
           "ask_units": "Turn on for a medication whose dose varies (e.g. adjusted from a reading). It adds an amount field you set before marking the dose given, and the supply decrements by that amount instead of the configured one. Off = always use the configured amount.",
@@ -154,13 +158,19 @@
           "supply_refill_add": "Add on refill (package refill)",
           "supply_cost": "Cost per unit (0 = do not track)",
           "supply_refills": "Refills remaining on prescription (0 = do not track)",
-          "supply_unit": "Unit / form (optional)"
+          "supply_unit": "Unit / form (optional)",
+          "supply_expiry": "Expiry date (optional)",
+          "supply_lot": "Batch / LOT (optional)",
+          "supply_expiry_warn_days": "Warn this many days before expiry"
         },
         "data_description": {
           "supply_refill_add": "On refill, add the refill amount to what is left (e.g. 17 + 30 = 47) instead of setting the count to the refill amount.",
           "supply_cost": "Cost of one unit (a pill, ml, etc.) in your currency, used for the value-on-hand and cost-per-dose attributes. Leave at 0 to skip cost tracking.",
           "supply_refills": "How many refills the prescription still allows. Each time you press the refill button, this counts down by one, and the supply flags as low when it reaches zero so you know to reorder. Leave at 0 to skip refill tracking.",
-          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number."
+          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number.",
+          "supply_expiry": "When the stock on hand goes out of date. Leave blank to skip expiry tracking. When set, a 'Supplies expiring' sensor flags this patient when the date is near or past. Update it here when a new package with a later date arrives.",
+          "supply_lot": "The batch or LOT number of the stock on hand, for recalls or pharmacy questions. Free text, shown as an attribute. Leave blank to skip.",
+          "supply_expiry_warn_days": "How many days before the expiry date to start flagging the supply as expiring soon. Only used when an expiry date is set."
         }
       },
       "edit_supply": {
@@ -180,13 +190,19 @@
           "supply_refill_add": "Add on refill (package refill)",
           "supply_cost": "Cost per unit (0 = do not track)",
           "supply_refills": "Refills remaining on prescription (0 = do not track)",
-          "supply_unit": "Unit / form (optional)"
+          "supply_unit": "Unit / form (optional)",
+          "supply_expiry": "Expiry date (optional)",
+          "supply_lot": "Batch / LOT (optional)",
+          "supply_expiry_warn_days": "Warn this many days before expiry"
         },
         "data_description": {
           "supply_refill_add": "On refill, add the refill amount to what is left (e.g. 17 + 30 = 47) instead of setting the count to the refill amount.",
           "supply_cost": "Cost of one unit (a pill, ml, etc.) in your currency, used for the value-on-hand and cost-per-dose attributes. Leave at 0 to skip cost tracking.",
           "supply_refills": "How many refills the prescription still allows. Each time you press the refill button, this counts down by one, and the supply flags as low when it reaches zero so you know to reorder. Leave at 0 to skip refill tracking.",
-          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number."
+          "supply_unit": "The unit this medication is counted in (tablets, drops, ml, syringes, pens, ...). Pick one or type your own. It is shown next to the count and the dose amount, e.g. '30 tablets'. Leave blank for a plain number.",
+          "supply_expiry": "When the stock on hand goes out of date. Leave blank to skip expiry tracking. When set, a 'Supplies expiring' sensor flags this patient when the date is near or past. Update it here when a new package with a later date arrives.",
+          "supply_lot": "The batch or LOT number of the stock on hand, for recalls or pharmacy questions. Free text, shown as an attribute. Leave blank to skip.",
+          "supply_expiry_warn_days": "How many days before the expiry date to start flagging the supply as expiring soon. Only used when an expiry date is set."
         }
       },
       "remove_supply": {
@@ -237,6 +253,7 @@
           "patient_type": "Patient type",
           "notify": "Notify target (person or group)",
           "time_format": "Time format",
+          "alert_level": "Reminder urgency",
           "reset_time": "Daily reset time",
           "nag_minutes": "Nag window (minutes after dose)",
           "nag_interval": "Re-nag every (minutes)",
@@ -246,6 +263,7 @@
           "streak": "Adherence streak"
         },
         "data_description": {
+          "alert_level": "How hard this patient's reminders push through a phone's silent mode and Do Not Disturb. Default is a normal notification. Time-sensitive plays a sound and breaks through focus modes. Critical overrides silent and Do Not Disturb (on iPhones this needs Critical Alerts allowed for the Home Assistant app; on Android it uses a high-importance channel). The reminder blueprint applies it; re-import the blueprint after upgrading so it picks this up.",
           "nag_interval": "Use a multiple of 5; reminders are evaluated on a 5-minute tick, so other values re-nag less evenly.",
           "skip_buttons": "For doses that group two or more meds, add a button per med that marks the dose given while skipping that one med (its supply is not counted). Off by default; turn on if a med in a grouped dose is sometimes missing.",
           "plan_view": "Add an opt-in per-day plan for filling a pill organiser: a plan sensor and a day-offset number (0 = today) for stepping through days. The bundled dashboards show it as a table of each day's meds and amounts per time slot. Off by default.",

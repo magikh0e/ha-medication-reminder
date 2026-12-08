@@ -10,6 +10,11 @@ DOMAIN = "medication_reminder"
 EVENT_DOSE_GIVEN = f"{DOMAIN}_dose_given"
 EVENT_DOSE_UNDONE = f"{DOMAIN}_dose_undone"
 EVENT_DOSE_LOGGED = f"{DOMAIN}_dose_logged"  # one as-needed (PRN) dose taken
+# Undo of a PRN log. The request is the user intent (button/service); the last-
+# taken sensor owns the history and answers it with the authoritative unlogged
+# event, which every PRN consumer reverses.
+EVENT_DOSE_UNLOG_REQUEST = f"{DOMAIN}_dose_unlog_request"
+EVENT_DOSE_UNLOGGED = f"{DOMAIN}_dose_unlogged"
 # Fired when a dose is skipped for the day (not taken, supply untouched).
 EVENT_DOSE_SKIPPED = f"{DOMAIN}_dose_skipped"
 # Fired when a dose reminder is snoozed ("remind me later").
@@ -20,6 +25,7 @@ EVENT_SUPPLY_REFILL = f"{DOMAIN}_supply_refill"
 # Services.
 SERVICE_MARK_GIVEN = "mark_given"  # mark a dose given, optionally at a set time
 SERVICE_LOG_DOSE = "log_dose"  # log an as-needed (PRN) dose, optionally at a set time
+SERVICE_UNLOG_DOSE = "unlog_dose"  # undo the most recent as-needed (PRN) dose log
 SERVICE_SKIP_TODAY = "skip_today"  # skip a dose for the day (not taken, no decrement)
 SERVICE_SNOOZE = "snooze"  # defer a dose's reminder for a delay ("remind me later")
 
@@ -37,6 +43,13 @@ CONF_RESET_TIME = "reset_time"
 CONF_NAG_MINUTES = "nag_minutes"
 CONF_NAG_INTERVAL = "nag_interval"
 CONF_TIME_FORMAT = "time_format"
+# Per-patient reminder urgency: how due/missed notifications cut through a phone's
+# silent / Do Not Disturb. Read by the reminder blueprint, which turns it into the
+# push interruption-level (iOS) and channel/importance (Android).
+CONF_ALERT_LEVEL = "alert_level"
+ALERT_LEVEL_DEFAULT = "default"  # the device's normal notification behaviour
+ALERT_LEVEL_TIME_SENSITIVE = "time_sensitive"  # plays a sound, flagged time-sensitive
+ALERT_LEVEL_CRITICAL = "critical"  # overrides silent / Do Not Disturb
 CONF_SKIP_BUTTONS = "skip_buttons"  # opt-in per-med skip buttons for grouped doses
 CONF_PLAN_VIEW = (
     "plan_view"  # opt-in per-patient pill-box plan (offset number + sensor)
@@ -67,6 +80,13 @@ CONF_MIN_INTERVAL_HOURS = "min_interval_hours"
 CONF_MAX_PER_DAY = "max_per_day"
 DEFAULT_MIN_INTERVAL_HOURS = 0
 DEFAULT_MAX_PER_DAY = 0
+# How the daily cap is measured. 0 (the default) counts doses since the daily
+# reset time, as it always has. A positive value counts them over a rolling
+# window of that many hours instead, so the cap is "no more than max in any N
+# hours" rather than "per calendar day". Only affects the cap; the minimum
+# interval is unchanged.
+CONF_CAP_WINDOW_HOURS = "cap_window_hours"
+DEFAULT_CAP_WINDOW_HOURS = 0
 
 # Optional per-dose consumption override: units this specific dose takes from the
 # medication's supply. 0 = use the supply's default "units consumed per dose".
@@ -89,6 +109,11 @@ CONF_SUPPLY_REFILL_TO = "supply_refill_to"
 CONF_SUPPLY_REFILL_ADD = "supply_refill_add"
 CONF_SUPPLY_COST = "supply_cost"  # cost per unit; 0 = untracked
 CONF_SUPPLY_REFILLS = "supply_refills"  # prescription refills remaining; 0 = untracked
+CONF_SUPPLY_EXPIRY = (
+    "supply_expiry"  # expiry date (ISO) of stock on hand; "" = untracked
+)
+CONF_SUPPLY_LOT = "supply_lot"  # batch/LOT identifier; "" = untracked
+CONF_SUPPLY_EXPIRY_WARN_DAYS = "supply_expiry_warn_days"  # days before expiry to warn
 
 # Per-medication reference detail (optional), kept separate from the short dose
 # name. Keyed by the medication name as it appears in a dose's meds string.
@@ -126,6 +151,7 @@ DEFAULT_RESET_TIME = "00:01:00"
 DEFAULT_NAG_MINUTES = 45
 DEFAULT_NAG_INTERVAL = 15
 DEFAULT_TIME_FORMAT = "12h"
+DEFAULT_ALERT_LEVEL = ALERT_LEVEL_DEFAULT
 DEFAULT_SKIP_BUTTONS = False
 DEFAULT_PLAN_VIEW = False
 DEFAULT_PAUSE_SWITCHES = False
@@ -150,6 +176,7 @@ DEFAULT_SUPPLY_REFILL_TO = 30
 DEFAULT_SUPPLY_REFILL_ADD = False
 DEFAULT_SUPPLY_COST = 0.0
 DEFAULT_SUPPLY_REFILLS = 0
+DEFAULT_SUPPLY_EXPIRY_WARN_DAYS = 30
 
 # Icon for the patient-level "all doses given" sensor, by patient type.
 PATIENT_ICONS = {
@@ -739,6 +766,79 @@ def restore_refills(configured, restored_configured, restored_remaining):
     return cfg
 
 
+def expiry_status(expiry_iso, warn_days, now):
+    """Expiry info for one supply, or {} when no expiry date is set.
+
+    ``expiry_iso`` is the stock's expiry date as an ISO string (YYYY-MM-DD);
+    ``warn_days`` is how many days ahead of expiry to start warning. Returns
+    ``days_until_expiry`` (negative once past), ``expired`` (the date is in the
+    past), and ``expiring_soon`` (still in date but within the warn window).
+    A dose that expires today reads as expiring_soon, not yet expired.
+    """
+    if not expiry_iso:
+        return {}
+    try:
+        exp = date.fromisoformat(str(expiry_iso)[:10])
+    except (TypeError, ValueError):
+        return {}
+    days = (exp - now.date()).days
+    expired = days < 0
+    try:
+        warn = max(int(warn_days), 0)
+    except (TypeError, ValueError):
+        warn = DEFAULT_SUPPLY_EXPIRY_WARN_DAYS
+    return {
+        "expiry_date": exp.isoformat(),
+        "days_until_expiry": days,
+        "expired": expired,
+        "expiring_soon": (not expired) and days <= warn,
+    }
+
+
+def days_until_phrase(days):
+    """A short human phrase for days remaining: today / in 1 day / in N days."""
+    try:
+        d = int(days)
+    except (TypeError, ValueError):
+        return ""
+    if d <= 0:
+        return "today"
+    if d == 1:
+        return "in 1 day"
+    return f"in {d} days"
+
+
+def classify_expiries(supplies, now):
+    """Sort supplies into expired and expiring-soon, with a readable reason.
+
+    ``supplies`` is an iterable of ``(medication, expiry_iso, warn_days)``.
+    Returns ``(expired, expiring, reason)`` where ``expired`` is a list of
+    medication names and ``expiring`` is a list of ``(medication, days_until)``
+    for stock still in date but inside its warn window. ``reason`` is one line
+    for a dashboard/notification, "No supplies expiring" when nothing applies.
+    """
+    expired = []
+    expiring = []
+    for med, expiry_iso, warn_days in supplies:
+        status = expiry_status(expiry_iso, warn_days, now)
+        if not status:
+            continue
+        if status["expired"]:
+            expired.append(med)
+        elif status["expiring_soon"]:
+            expiring.append((med, status["days_until_expiry"]))
+    parts = []
+    if expired:
+        parts.append("Expired: " + ", ".join(expired))
+    if expiring:
+        parts.append(
+            "Expiring soon: "
+            + ", ".join(f"{med} ({days_until_phrase(d)})" for med, d in expiring)
+        )
+    reason = ". ".join(parts) + "." if parts else "No supplies expiring"
+    return expired, expiring, reason
+
+
 def dose_min_interval_hours(data):
     """The minimum hours between as-needed doses (0 means no limit)."""
     try:
@@ -772,8 +872,55 @@ def dose_too_soon(last_taken, min_interval_hours, now):
 
 
 def dose_over_cap(doses_today, max_per_day):
-    """Whether the daily cap has already been reached."""
+    """Whether the cap has already been reached (daily count or window count)."""
     return bool(max_per_day and doses_today >= max_per_day)
+
+
+def dose_cap_window_hours(data):
+    """Rolling window in hours for the as-needed dose cap (0 = daily reset)."""
+    try:
+        return max(int(data.get(CONF_CAP_WINDOW_HOURS) or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def doses_in_window(timestamps, window_hours, now):
+    """How many of `timestamps` fall within the trailing `window_hours` from now.
+
+    A dose exactly `window_hours` old has just aged out, so the window is the
+    half-open interval (now - window_hours, now].
+    """
+    if not window_hours or window_hours <= 0:
+        return 0
+    cutoff = now - timedelta(hours=window_hours)
+    return sum(1 for t in timestamps if t is not None and t > cutoff)
+
+
+def prune_window(timestamps, window_hours, now):
+    """The timestamps still inside the trailing window, oldest first.
+
+    Drops anything that has aged out, so the kept list is exactly what counts
+    toward the cap. Returns a new sorted list; bad entries are discarded.
+    """
+    if not window_hours or window_hours <= 0:
+        return []
+    cutoff = now - timedelta(hours=window_hours)
+    return sorted(t for t in timestamps if t is not None and t > cutoff)
+
+
+def next_window_reset(timestamps, window_hours, now):
+    """When the rolling window next rolls forward, or None.
+
+    The oldest dose still inside the window ages out one window-length after it
+    was taken, and the in-window count drops by one at that moment (so a capped
+    guard frees a slot and `remaining` ticks up). That is the oldest in-window
+    timestamp plus the window length. None when there is no window or nothing is
+    currently inside it.
+    """
+    inwin = prune_window(timestamps, window_hours, now)
+    if not inwin:
+        return None
+    return inwin[0] + timedelta(hours=window_hours)
 
 
 def medication_summary_line(med):

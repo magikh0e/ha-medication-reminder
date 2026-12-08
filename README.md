@@ -40,7 +40,7 @@ Questions, setup help, or want to show off your setup? Come to [Discussions](htt
 
 - **Pets and people, all in the UI.** Add patients and their dose schedule from Settings, no YAML; entities auto-create per patient and survive restarts.
 - **Flexible scheduling.** Each dose daily, on specific days of the week, every N days, an on/off cycle (e.g. 21 on / 7 off), specific days of the month, a relative/interval chain (several a day, each timed from when you actually took the last, e.g. every 6 hours from your first dose), or as-needed (PRN, no reminders), in 12h or 24h. Add an optional **start date** and **end date** to run a fixed-length course (e.g. a 7-day antibiotic) that begins and stops on its own, or give one dose **several times a day** in a single step and it splits into separate timed doses.
-- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. Optional **over-dose guard**: set a minimum interval and/or a daily cap, and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
+- **As-needed (PRN) meds.** A "Log dose" button (and `log_dose` service) records each dose taken, with a last-taken timestamp, a doses-today count, and a supply decrement, so meds taken several times a day stay tracked. An **"Undo last dose" button** (and `unlog_dose` service) walks back an accidental tap exactly: it restores the supply and rolls the guard and counts back a step. Optional **over-dose guard**: set a minimum interval and/or a cap (counted per day, or over a rolling window of N hours), and a `problem` sensor warns (never blocks) when another dose now would be too soon or over the cap. A rolling 30-day **days this month** count per med helps with days-per-month limits, like keeping acute pain or migraine meds under about 10 days.
 - **Partial dose marking.** For a dose that groups several meds, mark it given while flagging one or more meds as skipped, so the skipped med's supply is not counted and the skip shows in history. No need to split a sometimes-missing med into its own dose. Use the `mark_given` service, or turn on optional per-med "skip" buttons that put it one tap away on the dashboard.
 - **Skip a dose for the day.** Intentionally skipping today's dose? A "Skip today" button on the reminder (and the `skip_today` service) clears it for the day: reminders and missed-dose nagging stop, but it is not counted as taken and no supply comes off. It resets at the daily reset, shows in history, and the status panel treats it as handled rather than overdue.
 - **Snooze a reminder.** Cannot take it this second? A "Remind me later" button on the reminder (and the `snooze` service) defers it by a configurable delay (default 30 min), then reminds again once if the dose is still not handled. The missed-dose escalation is deferred, not cancelled, so a snoozed-then-forgotten dose still escalates.
@@ -48,7 +48,7 @@ Questions, setup help, or want to show off your setup? Come to [Discussions](htt
 - **Adjustable amount at mark time.** For a med whose dose varies (e.g. adjusted from a blood reading), turn on "Ask for amount when marking" on the dose. An amount input appears; set what you are about to take, mark given, and the supply decrements by that instead of the fixed amount. Off by default, so fixed-dose meds are unaffected.
 - **Glanceable, fail-safe status.** A per-patient red/green "needs attention" sensor that trips on elapsed time alone and errs toward "problem"; wire it to a panel, light, or siren.
 - **Actionable reminders.** Nagging, missed-dose escalation, and a "Mark given" button from the notification, routed to each patient's own notify target. Tapping the notification body (not the button) can open your meds dashboard. When several doses are due for the same patient at the same time, the reminders are grouped into one notification (optional) so you are not pinged several times at once. For a critical med, an optional **strict** mode leaves only the Mark given action on the reminder, so it cannot be skipped or snoozed from the notification.
-- **Supply & refill tracking.** Per-medication counts that decrement as doses are given, with doses-left, a run-out estimate, a low-stock red flag at your reorder threshold, and a refill reminder. Optionally track **refills remaining** on the prescription too: each refill counts one down, and the supply flags when the prescription is out and needs renewing. Per-dose amounts can be fractional (half a pill) and overridden per dose, and an optional per-unit cost surfaces value on hand, cost per dose, and a monthly estimate. Each supply can carry a **unit or form** label (tablets, capsules, drops, ml, syringes, pens, or your own) that shows on the count and the dashboard.
+- **Supply & refill tracking.** Per-medication counts that decrement as doses are given, with doses-left, a run-out estimate, a low-stock red flag at your reorder threshold, and a refill reminder. Optionally track **refills remaining** on the prescription too: each refill counts one down, and the supply flags when the prescription is out and needs renewing. Per-dose amounts can be fractional (half a pill) and overridden per dose, and an optional per-unit cost surfaces value on hand, cost per dose, and a monthly estimate. Each supply can carry a **unit or form** label (tablets, capsules, drops, ml, syringes, pens, or your own) that shows on the count and the dashboard. Optionally record an **expiry date** and **batch/LOT** for the stock on hand, with a per-patient red flag when anything is expired or close to it.
 - **Per-medication detail.** Optional strength, brand, full name, "prescribed for", and a dosage summary per medication, plus a `medications` sensor that lists everything the patient takes for a ready-to-share "current medications" view to hand a vet or doctor.
 - **Next-dose sensor and calendar.** A `next_dose` timestamp and a read-only medication calendar per patient, handy for "remind me before" automations and seeing long cycles laid out.
 - **Weekly pill-box plan.** An optional per-day plan for filling a pill organiser: pick a day and see one table of each med and the amount to put in each time-slot compartment, computed for the actual date (every-N-days, cycles, and monthly schedules included). Off by default.
@@ -101,7 +101,7 @@ one automation.
 
 1. **Settings, Devices & Services, Add Integration, Medication Reminder.**
 2. Enter the patient name (e.g. a pet or person), pick the **patient type** (Person / Dog / Cat / ..., which sets the icon), and the **notify target** (the person or group to remind). One patient per entry; add the integration again for more patients.
-3. On the entry, click **Configure** to **Add a dose** (pick a time, type the medications, and choose the **schedule**: days of the week - all days = daily - or every N days, an on/off cycle, specific days of the month, a relative/interval chain (N a day, each timed from when the last was taken), or as-needed/PRN). Optionally give the dose **additional times** (the same meds several times a day, split into separate doses), a **start date** and **end date** for a fixed-length course, and **Ask for amount when marking** for a variable dose. Repeat for each dose. **Edit a dose**, **Remove a dose**, **Add medication detail**, or open **Reminder settings** (type, notify target, time format, reset time, nag window/interval) there too.
+3. On the entry, click **Configure** to **Add a dose** (pick a time, type the medications, and choose the **schedule**: days of the week - all days = daily - or every N days, an on/off cycle, specific days of the month, a relative/interval chain (N a day, each timed from when the last was taken), or as-needed/PRN). Optionally give the dose **additional times** (the same meds several times a day, split into separate doses), a **start date** and **end date** for a fixed-length course, and **Ask for amount when marking** for a variable dose. Repeat for each dose. **Edit a dose**, **Remove a dose**, **Add medication detail**, or open **Reminder settings** (type, notify target, time format, reminder urgency, reset time, nag window/interval) there too.
 
 ![Manage medications menu](https://raw.githubusercontent.com/magikh0e/ha-medication-reminder/main/images/managed-doses.png)
 
@@ -140,7 +140,7 @@ blueprint itself changed.
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/mark_given.yaml`
 - Early-dose warning (optional):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/early_dose.yaml`
-- Low-supply refill reminder (optional):
+- Low-supply refill reminder (optional; on the mobile app the notification can carry a "Refill &lt;med&gt;" button per low med, which restocks without opening a dashboard):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/low_supply.yaml`
 - Un-mark alert (optional):
   `https://github.com/magikh0e/ha-medication-reminder/blob/main/blueprints/automation/medication_reminder/unmark_alert.yaml`
@@ -194,12 +194,22 @@ blueprint has an **Open dashboard when the notification is tapped** input (or a
 `dashboard_path` variable in the companion automations); set it to a Lovelace path
 such as `/lovelace-meds/0`, then re-import the blueprints.
 
-The reminders blueprint has an optional **Critical missed-dose alert** toggle
-(the companion automation, a `critical_missed` variable) that makes the missed
-alert override Silent and Do Not Disturb: a critical alert with sound on
-iPhones, a high-importance channel on Android, in one payload. It works for a
-mix of devices. Off by default; on iPhones it needs **Critical Alerts** allowed
-for the Home Assistant app, and you re-import the blueprint to get the toggle.
+For alerts that must get through, set a patient's **Reminder urgency** (in
+**Configure, Reminder settings**): **Default** is a normal notification,
+**Time-sensitive** plays a sound and breaks through a focus mode, and
+**Critical** overrides Silent and Do Not Disturb. It applies to that patient's
+due reminders and their missed-dose alert, so a genuinely critical med (say a
+seizure or insulin dose) can break through while everything else stays quiet.
+One payload covers a mix of phones: iPhones read the interruption-level and
+critical sound, Android reads a high-importance channel, each ignoring the
+other's keys. On iPhones, Critical needs **Critical Alerts** allowed for the
+Home Assistant app (Settings, Notifications, Home Assistant), and you re-import
+the reminders blueprint so it picks the setting up.
+
+The reminders blueprint also keeps a global **Critical missed-dose alert**
+toggle (the companion automation, a `critical_missed` variable) that makes
+*every* missed-dose alert critical regardless of per-patient urgency, for when
+you want all misses to override Do Not Disturb. Off by default.
 
 The automations send four kinds of notification:
 
@@ -465,6 +475,7 @@ Each patient has its own **Configure, Reminder settings** with:
 - **Patient type** - Person / Dog / Cat / ..., which sets the icon.
 - **Notify target** - who gets that patient's reminders.
 - **Time format** - 12-hour (`2:00 PM`) or 24-hour (`14:00`) in the dose entity names (default 12-hour).
+- **Reminder urgency** - how hard this patient's reminders push through Silent / Do Not Disturb: **Default** (normal), **Time-sensitive** (plays a sound, breaks through a focus mode), or **Critical** (overrides Silent and Do Not Disturb). Applies to the due reminders and the missed-dose alert. Default is Default, so nothing changes until you raise it. Critical on iPhones needs **Critical Alerts** allowed for the Home Assistant app; re-import the reminders blueprint after upgrading so it reads this. Exposed as the dose switch's `alert_level` attribute.
 - **Daily reset time** - when the day's doses reset to "not given" (default 00:01).
 - **Nag window** - how long to keep reminding after a dose time (default 45 min).
 - **Re-nag interval** - how often to re-remind within that window (default 15 min).
@@ -488,8 +499,9 @@ Optionally track how much of each medication you have on hand. In **Configure,
 Track a medication supply**, pick the medication from your doses, then set units
 on hand, units consumed per dose, a low-stock threshold, a refill amount,
 (optionally) a **unit or form** label (tablets, capsules, drops, ml, syringes,
-pens, or a custom value), (optionally) a **cost per unit**, and (optionally) the
-number of **refills remaining** on the prescription. Change those later with
+pens, or a custom value), (optionally) a **cost per unit**, (optionally) the
+number of **refills remaining** on the prescription, and (optionally) an
+**expiry date** and **batch/LOT** for the stock on hand. Change those later with
 **Edit a supply** in the same menu. Units consumed per dose accepts fractions
 (e.g. `0.5` for half a pill), and any single dose can override it with its own
 **Units consumed (this dose)** field, so a medication taken as half a pill on
@@ -510,7 +522,11 @@ schedule). Each tracked medication then gets:
   supply flags low (see `supplies_low` below) so you know to renew the prescription
   before the next refill. Leave it at 0 to skip refill tracking. A **unit or form**
   label set on the supply shows as the entity's unit of measurement and a `unit`
-  attribute, so the count reads in tablets, drops, ml, and the like.
+  attribute, so the count reads in tablets, drops, ml, and the like. Setting an
+  **expiry date** on the supply adds `expiry_date`, `days_until_expiry`,
+  `expired`, and `expiring_soon` attributes (and `lot` for the batch/LOT, if
+  set), and surfaces a per-patient `supplies_expiring` flag (see below). Leave
+  the date blank to skip expiry tracking.
 - `button.<patient>_<med>_refill` - a one-tap restock, instead of editing the
   number by hand. By default it sets the supply to its configured refill amount;
   turn on **Add on refill (package refill)** for that supply to instead add the
@@ -527,10 +543,19 @@ schedule). Each tracked medication then gets:
   so the daily on/off switch does not count them; this button is how their supply
   tracks. Call the `medication_reminder.log_dose` service on it with an optional
   `taken_at` to record a dose taken earlier than now.
+- `button.<patient>_undo_last_<meds>_dose` ("Undo last &lt;meds&gt; dose") - only
+  created for **as-needed (PRN)** doses. Pressing it **walks back the most recent
+  log** for that med, for an accidental tap: the supply is put back by exactly
+  what that log removed, the doses-today and days-this-month counts step down, and
+  the over-dose guard rolls back a step so a mistaken log stops reading as too
+  soon or over the cap. With nothing logged, it does nothing. Call the
+  `medication_reminder.unlog_dose` service on it for the same effect.
 - `sensor.<patient>_<med>_last_taken` (device class `timestamp`) - only created
   for **as-needed (PRN)** doses. **When that med was last logged** (button tap or
   the `log_dose` service), restart-safe. Drives the dashboard's "last taken" line
-  and is the basis for a PRN over-dose guard (warn if logged again too soon).
+  and is the basis for a PRN over-dose guard (warn if logged again too soon). It
+  also keeps a small restart-safe `log_history` of recent logs so an undo restores
+  the exact previous time.
 - `sensor.<patient>_<med>_doses_today` - only created for **as-needed (PRN)**
   doses. **How many doses were logged so far today**, incrementing on each Log
   dose press (or `log_dose` call) and resetting at the patient's daily reset
@@ -543,14 +568,25 @@ schedule). Each tracked medication then gets:
   window rolls forward on its own so old days drop off. Restart-safe.
 - `binary_sensor.<patient>_<med>_dose_guard` (device class `problem`) - only
   created for an **as-needed (PRN)** dose that sets a minimum interval and/or a
-  daily cap. **Red when another dose now would be too soon** (within the minimum
-  hours since the last log) or over the daily cap; otherwise off. It warns, never
+  cap. **Red when another dose now would be too soon** (within the minimum
+  hours since the last log) or over the cap; otherwise off. It warns, never
   blocks. Its attributes say why (`too_soon`, `over_cap`), when it is safe again
-  (`next_allowed`), and the running counts behind that call.
+  (`next_allowed`), and the running counts behind that call. The cap is counted
+  per day by default; set a **cap window (hours)** on the dose to count it over a
+  rolling window instead ("no more than the cap in any N hours", e.g. 24), in
+  which case the guard also exposes `cap_window_hours` and `next_reset` (when the
+  oldest dose in the window ages out, so the count drops and a slot frees).
 - `binary_sensor.<patient>_supplies_low` (device class `problem`) - **red when any
   of that patient's supplies reaches its threshold, or a tracked prescription runs
   out of refills**, with a `low` list of which medications are short and a
   `refills_out` list (plus `refills_out_count`) of which have no refills left.
+- `binary_sensor.<patient>_supplies_expiring` (device class `problem`) - only when
+  at least one supply has an expiry date. **Red when any of that patient's supplies
+  is expired or within its warning window** (default 30 days, set per supply). It
+  carries an `expired` list, an `expiring_soon` list (each entry naming how long is
+  left, e.g. "Aspirin (in 9 days)"), their counts, and a single readable `reason`
+  line for a dashboard card or a notification. It re-checks on a timer, so it trips
+  on the date alone without waiting for a dose to be given.
 
 A medication shared across several doses (e.g. one given morning and night) draws
 from a single pool; dose `meds` strings are split on `&`, `+`, a comma, or a
