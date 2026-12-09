@@ -339,6 +339,16 @@ class MedicationDoseSwitch(SwitchEntity, RestoreEntity):
         # The sibling amount-input number (created only for ask_units doses), read
         # at mark time so the normal mark-given honours the chosen amount.
         self._amount_unique_id = f"{entry.entry_id}_amount_{id_base_rel}"
+        # Deprecation (#80): the as-needed switch does nothing useful for a PRN
+        # dose. It never decremented the supply, updated last-taken, moved the
+        # over-dose guard, or offered an undo, and PRN is excluded from the
+        # adherence streak, so toggling it only flipped a persisted boolean that
+        # nothing acted on. All real as-needed tracking is driven by the Log dose
+        # and Undo last dose buttons (and the log_dose / unlog_dose services).
+        # Disable the switch by default so new PRN doses stop creating it; a future
+        # major release removes it. Scheduled and relative doses are unaffected.
+        if self._schedule_type == SCHEDULE_PRN:
+            self._attr_entity_registry_enabled_default = False
         self._attr_is_on = False
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.entry_id)},
