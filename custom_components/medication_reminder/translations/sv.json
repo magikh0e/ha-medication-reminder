@@ -84,6 +84,7 @@
           "anchor_date": "Startdatum (valfritt; inga påminnelser före detta datum)",
           "min_interval_hours": "Minsta antal timmar mellan doser (endast vid behov; 0 = ingen gräns)",
           "max_per_day": "Högsta antal doser per dag (endast vid behov; 0 = ingen gräns)",
+          "cap_window_hours": "Tidsperiod för dosgränsen (endast vid behov, 0 = per dag, annars rullande antal timmar)",
           "dose_units": "Antal enheter som förbrukas (denna dos)",
           "ask_units": "Fråga efter mängd vid markering",
           "additional_times": "Ytterligare tider (valfritt)",
@@ -93,6 +94,7 @@
           "meds": "Separera flera läkemedel med &, + eller kommatecken. Ett snedstreck fungerar bara som avgränsare om det finns mellanslag på båda sidor, så ett namn som 'Carbimazol 5mg (1/2)' hålls ihop.",
           "min_interval_hours": "För läkemedel som tas vid behov visas en varning (registreringen blockeras aldrig) om nästa dos registreras tidigare än det angivna antalet timmar, t.ex. om det ska gå minst 4 timmar mellan doser av ett smärtstillande läkemedel.",
           "max_per_day": "För läkemedel som tas vid behov visas en varning när så här många doser har registrerats under dagen.",
+          "cap_window_hours": "Ange 0 för att räkna doser sedan den dagliga återställningen. Ange ett antal timmar för att räkna doser inom en rullande period. Med 24 timmar gäller dosgränsen under varje 24-timmarsperiod. Minsta intervallet mellan doserna gäller som vanligt.",
           "relative_offset_hours": "För relativ dosering/intervall: Den första dosen är schemalagd till tiden ovan. Därefter schemaläggs varje dos så här många timmar efter att den föregående markerats som given, upp till angivet antal doser per dag. Nästa dag börjar schemat om. Passar exempelvis läkemedelskurer med dosering var N:e timme, som antibiotika.",
           "dose_units": "Åsidosätter läkemedlets standardmängd per dos, men bara för denna dos. Ange 0 för att använda standardvärdet. Använd decimaltal som 0.5 för en halv tablett.",
           "ask_units": "Aktivera för ett läkemedel där dosmängden varierar (t.ex. utifrån ett mätvärde). Då visas ett mängdfält där du anger mängden innan dosen markeras som given. Läkemedelsförrådet minskar med den angivna mängden i stället för den förinställda. Avaktiverad = använd alltid den förinställda mängden.",
@@ -122,6 +124,7 @@
           "anchor_date": "Startdatum (valfritt; inga påminnelser före detta datum)",
           "min_interval_hours": "Minsta antal timmar mellan doser (endast vid behov; 0 = ingen gräns)",
           "max_per_day": "Högsta antal doser per dag (endast vid behov; 0 = ingen gräns)",
+          "cap_window_hours": "Tidsperiod för dosgränsen (endast vid behov, 0 = per dag, annars rullande antal timmar)",
           "dose_units": "Antal enheter som förbrukas (denna dos)",
           "ask_units": "Fråga efter mängd vid markering",
           "end_date": "Slutdatum (valfritt; inga påminnelser efter detta datum)"
@@ -130,6 +133,7 @@
           "meds": "Separera flera läkemedel med &, + eller kommatecken. Ett snedstreck fungerar bara som avgränsare om det finns mellanslag på båda sidor, så ett namn som 'Carbimazol 5mg (1/2)' hålls ihop.",
           "min_interval_hours": "För läkemedel som tas vid behov visas en varning (registreringen blockeras aldrig) om nästa dos registreras tidigare än det angivna antalet timmar, t.ex. om det ska gå minst 4 timmar mellan doser av ett smärtstillande läkemedel.",
           "max_per_day": "För läkemedel som tas vid behov visas en varning när så här många doser har registrerats under dagen.",
+          "cap_window_hours": "Ange 0 för att räkna doser sedan den dagliga återställningen. Ange ett antal timmar för att räkna doser inom en rullande period. Med 24 timmar gäller dosgränsen under varje 24-timmarsperiod. Minsta intervallet mellan doserna gäller som vanligt.",
           "relative_offset_hours": "För relativ dosering/intervall: Den första dosen är schemalagd till tiden ovan. Därefter schemaläggs varje dos så här många timmar efter att den föregående markerats som given, upp till angivet antal doser per dag. Nästa dag börjar schemat om. Passar exempelvis läkemedelskurer med dosering var N:e timme, som antibiotika.",
           "dose_units": "Åsidosätter läkemedlets standardmängd per dos, men bara för denna dos. Ange 0 för att använda standardvärdet. Använd decimaltal som 0.5 för en halv tablett.",
           "ask_units": "Aktivera för ett läkemedel där dosmängden varierar (t.ex. utifrån ett mätvärde). Då visas ett mängdfält där du anger mängden innan dosen markeras som given. Läkemedelsförrådet minskar med den angivna mängden i stället för den förinställda. Avaktiverad = använd alltid den förinställda mängden.",
@@ -154,13 +158,19 @@
           "supply_refill_add": "Lägg till mängden vid påfyllning (ny förpackning)",
           "supply_cost": "Kostnad per enhet (0 = följ inte upp)",
           "supply_refills": "Återstående uttag på receptet (0 = följ inte upp)",
-          "supply_unit": "Enhet eller beredningsform (valfritt)"
+          "supply_unit": "Enhet eller beredningsform (valfritt)",
+          "supply_expiry": "Utgångsdatum (valfritt)",
+          "supply_lot": "Batchnummer (LOT, valfritt)",
+          "supply_expiry_warn_days": "Antal dagar före utgångsdatum som varningen ska visas"
         },
         "data_description": {
           "supply_refill_add": "Vid påfyllning läggs påfyllningsmängden till den mängd som redan finns kvar (t.ex. 17 + 30 = 47), i stället för att saldot sätts till påfyllningsmängden.",
           "supply_cost": "Kostnaden för en enhet (t.ex. en tablett eller en ml) i din valuta. Används för att beräkna förrådets värde och kostnaden per dos. Ange 0 om kostnader inte ska följas upp.",
           "supply_refills": "Hur många uttag som återstår på receptet. Varje gång du trycker på påfyllningsknappen minskar antalet med ett. När det når noll flaggas förrådet som lågt så att du vet att det är dags att ordna ett nytt recept. Ange 0 för att inte följa upp uttagen.",
-          "supply_unit": "Den enhet som läkemedlet räknas i (tabletter, droppar, ml, sprutor, pennor osv.). Välj en enhet eller skriv en egen. Enheten visas bredvid antalet och dosmängden, t.ex. '30 tabletter'. Lämna tomt om endast siffran ska visas."
+          "supply_unit": "Den enhet som läkemedlet räknas i (tabletter, droppar, ml, sprutor, pennor osv.). Välj en enhet eller skriv en egen. Enheten visas bredvid antalet och dosmängden, t.ex. '30 tabletter'. Lämna tomt om endast siffran ska visas.",
+          "supply_expiry": "Utgångsdatum för läkemedlet i förrådet. Lämna tomt om utgångsdatumet inte ska bevakas. När datumet närmar sig eller har passerat visar sensorn ”Supplies expiring” en varning för patienten. Uppdatera datumet här när du får en ny förpackning med senare utgångsdatum.",
+          "supply_lot": "Batchnumret (LOT) för läkemedlet i förrådet. Det kan behövas vid en återkallelse eller vid frågor till apoteket. Du kan ange valfri text, som visas som ett attribut. Fältet kan lämnas tomt.",
+          "supply_expiry_warn_days": "Välj hur många dagar före utgångsdatumet som förrådet ska börja flaggas. Används bara om ett utgångsdatum har angetts."
         }
       },
       "edit_supply": {
@@ -180,13 +190,19 @@
           "supply_refill_add": "Lägg till mängden vid påfyllning (ny förpackning)",
           "supply_cost": "Kostnad per enhet (0 = följ inte upp)",
           "supply_refills": "Återstående uttag på receptet (0 = följ inte upp)",
-          "supply_unit": "Enhet eller beredningsform (valfritt)"
+          "supply_unit": "Enhet eller beredningsform (valfritt)",
+          "supply_expiry": "Utgångsdatum (valfritt)",
+          "supply_lot": "Batchnummer (LOT, valfritt)",
+          "supply_expiry_warn_days": "Antal dagar före utgångsdatum som varningen ska visas"
         },
         "data_description": {
           "supply_refill_add": "Vid påfyllning läggs påfyllningsmängden till den mängd som redan finns kvar (t.ex. 17 + 30 = 47), i stället för att saldot sätts till påfyllningsmängden.",
           "supply_cost": "Kostnaden för en enhet (t.ex. en tablett eller en ml) i din valuta. Används för att beräkna förrådets värde och kostnaden per dos. Ange 0 om kostnader inte ska följas upp.",
           "supply_refills": "Hur många uttag som återstår på receptet. Varje gång du trycker på påfyllningsknappen minskar antalet med ett. När det når noll flaggas förrådet som lågt så att du vet att det är dags att ordna ett nytt recept. Ange 0 för att inte följa upp uttagen.",
-          "supply_unit": "Den enhet som läkemedlet räknas i (tabletter, droppar, ml, sprutor, pennor osv.). Välj en enhet eller skriv en egen. Enheten visas bredvid antalet och dosmängden, t.ex. '30 tabletter'. Lämna tomt om endast siffran ska visas."
+          "supply_unit": "Den enhet som läkemedlet räknas i (tabletter, droppar, ml, sprutor, pennor osv.). Välj en enhet eller skriv en egen. Enheten visas bredvid antalet och dosmängden, t.ex. '30 tabletter'. Lämna tomt om endast siffran ska visas.",
+          "supply_expiry": "Utgångsdatum för läkemedlet i förrådet. Lämna tomt om utgångsdatumet inte ska bevakas. När datumet närmar sig eller har passerat visar sensorn ”Supplies expiring” en varning för patienten. Uppdatera datumet här när du får en ny förpackning med senare utgångsdatum.",
+          "supply_lot": "Batchnumret (LOT) för läkemedlet i förrådet. Det kan behövas vid en återkallelse eller vid frågor till apoteket. Du kan ange valfri text, som visas som ett attribut. Fältet kan lämnas tomt.",
+          "supply_expiry_warn_days": "Välj hur många dagar före utgångsdatumet som förrådet ska börja flaggas. Används bara om ett utgångsdatum har angetts."
         }
       },
       "remove_supply": {
@@ -237,6 +253,7 @@
           "patient_type": "Patienttyp",
           "notify": "Mottagare av påminnelser (person eller grupp)",
           "time_format": "Tidsformat",
+          "alert_level": "Påminnelsernas prioritet",
           "reset_time": "Tid för daglig återställning",
           "nag_minutes": "Påminnelseperiod (minuter efter dos)",
           "nag_interval": "Intervall för upprepade påminnelser (minuter)",
@@ -246,6 +263,7 @@
           "streak": "Dagar i följd med tagna doser"
         },
         "data_description": {
+          "alert_level": "Styr hur patientens påminnelser hanteras när telefonen är i tyst läge eller Stör ej. Som standard skickas en vanlig notis. Tidskänsliga notiser (Time-sensitive) spelar upp ett ljud även när ett fokusläge är aktivt. Kritiska notiser (Critical) går igenom både tyst läge och Stör ej. På iPhone måste kritiska notiser vara tillåtna för Home Assistant-appen. På Android används en aviseringskanal med hög prioritet. Importera blåkopian för påminnelser på nytt efter uppgraderingen för att använda inställningen.",
           "nag_interval": "Använd ett tal som är delbart med 5. Påminnelser kontrolleras var femte minut, så andra värden ger ojämna intervall mellan upprepningarna.",
           "skip_buttons": "För doser som innehåller minst två läkemedel läggs en knapp till för varje läkemedel. Knappen markerar dosen som given men hoppar över det aktuella läkemedlet, så dess förråd inte minskar. Avaktiverat som standard. Aktivera om ett läkemedel i en kombinerad dos ibland behöver hoppas över.",
           "plan_view": "Lägg till en valfri dagsplan för att fylla en dosett: en plansensor och ett numeriskt värde för att bläddra mellan dagar (0 = i dag). De medföljande kontrollpanelerna visar en tabell över dagens läkemedel och mängder för varje doseringstid. Avaktiverat som standard.",
