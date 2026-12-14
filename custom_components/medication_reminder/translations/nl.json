@@ -94,7 +94,7 @@
           "meds": "Scheid meerdere medicijnen met &, + of een komma. Een schuine streep scheidt alleen als deze omringt is met spaties, dus ‘Carbimazol 5mg (1/2)’ zal intact blijven.",
           "min_interval_hours": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw als een dosering binnen dit aantal uren geregistreerd wordt. Bijvoorbeeld bijeen pijnstiller die niet vaker dan elke 4 uur dient te worden genomen.",
           "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dosering per tijdsvlak overschreden wordt.",
-          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word dit samen met de dagelijkse reset opnieuw berekend.",
+          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word deze samen met de dagelijkse reset opnieuw berekend.",
           "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven aangegeven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
           "dose_units": "Pas de dosering hoeveelheid voor de huidige dosering aan. Laat op '0' staan om niets te veranderen, voor een halve pil; gebruik een punt als decimaalteken, bijvoorbeeld '0.5'.",
           "ask_units": "Schakel dit in als de hoeveelheid medicijnen per dosering kan verschillen. Bij het registreren kan de werkelijk toegediende hoeveelheid ingevuld worden. De voorraad wordt met deze hoeveelheid verminderd in plaats van met de ingestelde hoeveelheid. Uitgeschakeld: altijd de ingestelde hoeveelheid gebruiken.",
@@ -133,7 +133,7 @@
           "meds": "Scheid meerdere medicijnen met &, + of een komma. Een schuine streep scheidt alleen als deze omringt is met spaties, dus ‘Carbimazol 5mg (1/2)’ zal intact blijven.",
           "min_interval_hours": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw als een dosering binnen dit aantal uren geregistreerd wordt. Bijvoorbeeld bijeen pijnstiller die niet vaker dan elke 4 uur dient te worden genomen.",
           "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dosering per tijdsvlak overschreden wordt.",
-          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word dit samen met de dagelijkse reset opnieuw berekend.",
+          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word deze samen met de dagelijkse reset opnieuw berekend.",
           "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven aangegeven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
           "dose_units": "Pas de dosering hoeveelheid voor de huidige dosering aan. Laat op '0' staan om niets te veranderen, voor een halve pil; gebruik een punt als decimaalteken, bijvoorbeeld '0.5'.",
           "ask_units": "Schakel dit in als de hoeveelheid medicijnen per dosering kan verschillen. Bij het registreren kan de werkelijk toegediende hoeveelheid ingevuld worden. De voorraad wordt met deze hoeveelheid verminderd in plaats van met de ingestelde hoeveelheid. Uitgeschakeld: altijd de ingestelde hoeveelheid gebruiken.",
@@ -263,7 +263,7 @@
           "streak": "Reeks dagen met correcte inname"
         },
         "data_description": {
-          "alert_level": "Stel het urgentie niveau van alle meldingen in. Standaard is 'default', 'Time-sensitive' speelt een geluid af en negeert focus mode, 'Critical' negeert stilmodus en niet storen (IOS heeft toestemming nodig voor kritische meldingen). Gebruik de 'reminder blueprint' om hier gebruik van te maken.",
+          "alert_level": "Kies het urgentie niveau van alle meldingen. Standaard is 'default', 'Time-sensitive' speelt een geluid af en negeert focus mode, 'Critical' negeert stilmodus en niet storen (IOS heeft toestemming nodig voor kritische meldingen). Gebruik de 'reminder blueprint' om hier gebruik van te maken.",
           "nag_interval": "Gebruik een veelvoud van 5. elke vijf minuten wordt er voor een melding gekeken, andere waardes zullen minder consistent verstuurd worden.",
           "skip_buttons": "Voeg een knop toe aan doseringen met twee of meer medicijnen om een individueel medicijn over te slaan. De voorraad van het overgeslagen medicijn wordt niet verminderd. Standaard uitgeschakeld.",
           "plan_view": "Maak een dagplanning om een medicijndoos te vullen. Dit bevat een planningssensor en een getal om dagen te kiezen (0 = vandaag). De meegeleverde dashboards tonen per dag de medicijnen en hoeveelheden voor elk tijdstip. Standaard uitgeschakeld.",
