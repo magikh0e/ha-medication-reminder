@@ -160,18 +160,18 @@
           "supply_cost": "Prijs per eenheid (0 = niet bijhouden)",
           "supply_refills": "Resterende herhalingen op voorschrift (0 = niet bijhouden)",
           "supply_unit": "Eenheid / toedieningsvorm (optioneel)",
-          "supply_expiry": "",
-          "supply_lot": "",
-          "supply_expiry_warn_days": ""
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatm bereikt wordt"
         },
         "data_description": {
           "supply_refill_add": "Tel bij een bijvulling een individuele verpakking op bij de totale hoeveelheid (bijv. 17 + 30 = 47), in plaats van terug te vallen op de maximale hoeveelheid.",
           "supply_cost": "Prijs van één eenheid (bijvoorbeeld een tablet of ml) in de gewenste valuta. Dit wordt gebruikt voor de voorraadwaarde en de kosten per dosis. Laat op 0 staan om de kosten niet bij te houden.",
           "supply_refills": "Het aantal herhalingen dat nog op het voorschrift staat. Telkens wanneer de bijvulknop wordt gebruikt, neemt dit aantal met één af. Bij nul wordt een waarschuwing weergegeven zodat er tijdig een nieuw voorschrift kan worden aangevraagd. Laat op 0 staan om niet bij te houden.",
           "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen.",
-          "supply_expiry": "",
-          "supply_lot": "",
-          "supply_expiry_warn_days": ""
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatm bereikt wordt"
         }
       },
       "edit_supply": {
@@ -192,18 +192,18 @@
           "supply_cost": "Prijs per eenheid (0 = niet bijhouden)",
           "supply_refills": "Resterende herhalingen op voorschrift (0 = niet bijhouden)",
           "supply_unit": "Eenheid / toedieningsvorm (optioneel)",
-          "supply_expiry": "",
-          "supply_lot": "",
-          "supply_expiry_warn_days": ""
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatm bereikt wordt"
         },
         "data_description": {
           "supply_refill_add": "Tel bij een bijvulling een individuele verpakking op bij de totale hoeveelheid (bijv. 17 + 30 = 47), in plaats van terug te vallen op de maximale hoeveelheid.",
           "supply_cost": "Prijs van één eenheid (bijvoorbeeld een tablet of ml) in de gewenste valuta. Dit wordt gebruikt voor de voorraadwaarde en de kosten per dosis. Laat op 0 staan om de kosten niet bij te houden.",
           "supply_refills": "Het aantal herhalingen dat nog op het voorschrift staat. Telkens wanneer de bijvulknop wordt gebruikt, neemt dit aantal met één af. Bij nul wordt een waarschuwing weergegeven zodat er tijdig een nieuw voorschrift kan worden aangevraagd. Laat op 0 staan om niet bij te houden.",
           "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen.",
-          "supply_expiry": "",
-          "supply_lot": "",
-          "supply_expiry_warn_days": ""
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatm bereikt wordt"
         }
       },
       "remove_supply": {
@@ -254,7 +254,7 @@
           "patient_type": "Soort patiënt",
           "notify": "Ontvanger van meldingen (persoon of groep)",
           "time_format": "Tijdsnotatie",
-          "alert_level": "",
+          "alert_level": "Meldingsurgentie",
           "reset_time": "Dagelijkse resettijd",
           "nag_minutes": "Herinneringsvenster (hoeveelheid minuten na de dosis)",
           "nag_interval": "Herinnering herhalen om de (minuten)",
@@ -264,7 +264,7 @@
           "streak": "Reeks dagen met correcte inname"
         },
         "data_description": {
-          "alert_level": "",
+          "alert_level": "Stel het urgentie niveau van alle meldingen in. Standaard is 'default', 'Time-sensitive' speelt een geluid af en negeert focus mode, 'Critical' negeert stilmodus en niet storen (IOS heeft toestemming nodig voor kritische meldingen). Gebruik de 'reminder blueprint' om hier gebruik van te maken.",
           "nag_interval": "Gebruik een veelvoud van 5. elke vijf minuten wordt er voor een melding gekeken, andere waardes zullen minder consistent verstuurd worden.",
           "skip_buttons": "Voeg een knop toe aan doseringen met twee of meer medicijnen om een individueel medicijn over te slaan. De voorraad van het overgeslagen medicijn wordt niet verminderd. Standaard uitgeschakeld.",
           "plan_view": "Maak een dagplanning om een medicijndoos te vullen. Dit bevat een planningssensor en een getal om dagen te kiezen (0 = vandaag). De meegeleverde dashboards tonen per dag de medicijnen en hoeveelheden voor elk tijdstip. Standaard uitgeschakeld.",
