@@ -83,7 +83,8 @@
           "relative_offset_hours": "Uren tussen doseringen (voor relatief/interval)",
           "anchor_date": "Startdatum (optioneel; geen herinneringen vóór deze datum)",
           "min_interval_hours": "Minimale hoeveelheid uren tussen doseringen (Alleen bij 'indien nodig'; 0 = geen limiet)",
-          "max_per_day": "Maximale dagelijkse doseringen (Alleen bij 'Indien nodig'; 0 = geen limiet)",
+          "max_per_day": "Aantal maximale doseringen over één tijdsvlak, bijvoorbeeld dagelijks. (Alleen bij 'Indien nodig'; 0 = geen limiet)",
+          "cap_window_hours": "Aantal uren in één tijdsvlak voor de maximale doseringsgrens. (0 = dagelijks)",
           "dose_units": "Verbruikte eenheden (deze dosis)",
           "ask_units": "Hoeveelheid vragen bij het registreren",
           "additional_times": "Extra tijdstippen (optioneel)",
@@ -92,8 +93,9 @@
         "data_description": {
           "meds": "Scheid meerdere medicijnen met &, + of een komma. Een schuine streep scheidt alleen als deze omringt is met spaties, dus ‘Carbimazol 5mg (1/2)’ zal intact blijven.",
           "min_interval_hours": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw als een dosering binnen dit aantal uren geregistreerd wordt. Bijvoorbeeld bijeen pijnstiller die niet vaker dan elke 4 uur dient te worden genomen.",
-          "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dagelijkse dosering overschreden wordt.",
-          "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
+          "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dosering per tijdsvlak overschreden wordt.",
+          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word deze samen met de dagelijkse reset opnieuw berekend.",
+          "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven aangegeven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
           "dose_units": "Pas de dosering hoeveelheid voor de huidige dosering aan. Laat op '0' staan om niets te veranderen, voor een halve pil; gebruik een punt als decimaalteken, bijvoorbeeld '0.5'.",
           "ask_units": "Schakel dit in als de hoeveelheid medicijnen per dosering kan verschillen. Bij het registreren kan de werkelijk toegediende hoeveelheid ingevuld worden. De voorraad wordt met deze hoeveelheid verminderd in plaats van met de ingestelde hoeveelheid. Uitgeschakeld: altijd de ingestelde hoeveelheid gebruiken.",
           "additional_times": "Maak dezelfde dosis in één keer aan voor meerdere tijdstippen, bijvoorbeeld voor medicatie die tweemaal per dag wordt ingenomen. Vul extra tijdstippen in de 24-uursnotatie in, gescheiden door komma’s (14:00, 20:00). Elk tijdstip krijgt een eigen dosis met dezelfde medicatie en instellingen. Laat leeg voor één tijdstip.",
@@ -121,16 +123,18 @@
           "relative_offset_hours": "Uren tussen doseringen (voor relatief/interval)",
           "anchor_date": "Startdatum (optioneel; geen herinneringen vóór deze datum)",
           "min_interval_hours": "Minimale hoeveelheid uren tussen doseringen (Alleen bij 'indien nodig'; 0 = geen limiet)",
-          "max_per_day": "Maximale dagelijkse doseringen (Alleen bij 'Indien nodig'; 0 = geen limiet)",
+          "max_per_day": "Aantal maximale doseringen over één tijdsvlak, bijvoorbeeld dagelijks. (Alleen bij 'Indien nodig'; 0 = geen limiet)",
+          "cap_window_hours": "Aantal uren in één tijdsvlak voor de maximale doseringsgrens. (0 = dagelijks)",
           "dose_units": "Verbruikte eenheden (deze dosis)",
-          "ask_units": "Vraag om de doserings hoeveelheid",
+          "ask_units": "Hoeveelheid vragen bij het registreren",
           "end_date": "Einddatum (optioneel; daarna geen herinneringen)"
         },
         "data_description": {
           "meds": "Scheid meerdere medicijnen met &, + of een komma. Een schuine streep scheidt alleen als deze omringt is met spaties, dus ‘Carbimazol 5mg (1/2)’ zal intact blijven.",
           "min_interval_hours": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw als een dosering binnen dit aantal uren geregistreerd wordt. Bijvoorbeeld bijeen pijnstiller die niet vaker dan elke 4 uur dient te worden genomen.",
-          "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dagelijkse dosering overschreden wordt.",
-          "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
+          "max_per_day": "Voor medicijnen met een 'Indien nodig' dosering, waarschuw wanneer de maximale dosering per tijdsvlak overschreden wordt.",
+          "cap_window_hours": "Specificeer een tijdsvlak (in uren) voor de maximale doseringsgrens. Bij '0' word deze samen met de dagelijkse reset opnieuw berekend.",
+          "relative_offset_hours": "Voor de optie relatief/interval: de eerste dosis is op de tijd hierboven aangegeven; elke volgende dosis wordt dit aantal uren na het markeren van de vorige ingepland, tot het aantal doses per dag is bereikt, en de volgende dag begint het opnieuw. Handig voor kuren 'om de N uur', zoals antibiotica.",
           "dose_units": "Pas de dosering hoeveelheid voor de huidige dosering aan. Laat op '0' staan om niets te veranderen, voor een halve pil; gebruik een punt als decimaalteken, bijvoorbeeld '0.5'.",
           "ask_units": "Schakel dit in als de hoeveelheid medicijnen per dosering kan verschillen. Bij het registreren kan de werkelijk toegediende hoeveelheid ingevuld worden. De voorraad wordt met deze hoeveelheid verminderd in plaats van met de ingestelde hoeveelheid. Uitgeschakeld: altijd de ingestelde hoeveelheid gebruiken.",
           "end_date": "Optioneel. Stop de herinneringen na deze datum, bijvoorbeeld bij een kuur van 7 dagen of 3 maanden. Laat leeg om onbeperkt door te gaan."
@@ -154,13 +158,19 @@
           "supply_refill_add": "Bijvulhoeveelheid (Verpakkingsgrote om op te tellen bij de totale voorraad)",
           "supply_cost": "Prijs per eenheid (0 = niet bijhouden)",
           "supply_refills": "Resterende herhalingen op voorschrift (0 = niet bijhouden)",
-          "supply_unit": "Eenheid / toedieningsvorm (optioneel)"
+          "supply_unit": "Eenheid / toedieningsvorm (optioneel)",
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatum verstrekt"
         },
         "data_description": {
           "supply_refill_add": "Tel bij een bijvulling een individuele verpakking op bij de totale hoeveelheid (bijv. 17 + 30 = 47), in plaats van terug te vallen op de maximale hoeveelheid.",
           "supply_cost": "Prijs van één eenheid (bijvoorbeeld een tablet of ml) in de gewenste valuta. Dit wordt gebruikt voor de voorraadwaarde en de kosten per dosis. Laat op 0 staan om de kosten niet bij te houden.",
           "supply_refills": "Het aantal herhalingen dat nog op het voorschrift staat. Telkens wanneer de bijvulknop wordt gebruikt, neemt dit aantal met één af. Bij nul wordt een waarschuwing weergegeven zodat er tijdig een nieuw voorschrift kan worden aangevraagd. Laat op 0 staan om niet bij te houden.",
-          "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen."
+          "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen.",
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatum verstrekt"
         }
       },
       "edit_supply": {
@@ -180,13 +190,19 @@
           "supply_refill_add": "Bijvulhoeveelheid (Verpakkingsgrote om op te tellen bij de totale voorraad)",
           "supply_cost": "Prijs per eenheid (0 = niet bijhouden)",
           "supply_refills": "Resterende herhalingen op voorschrift (0 = niet bijhouden)",
-          "supply_unit": "Eenheid / toedieningsvorm (optioneel)"
+          "supply_unit": "Eenheid / toedieningsvorm (optioneel)",
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatum verstrekt"
         },
         "data_description": {
           "supply_refill_add": "Tel bij een bijvulling een individuele verpakking op bij de totale hoeveelheid (bijv. 17 + 30 = 47), in plaats van terug te vallen op de maximale hoeveelheid.",
           "supply_cost": "Prijs van één eenheid (bijvoorbeeld een tablet of ml) in de gewenste valuta. Dit wordt gebruikt voor de voorraadwaarde en de kosten per dosis. Laat op 0 staan om de kosten niet bij te houden.",
           "supply_refills": "Het aantal herhalingen dat nog op het voorschrift staat. Telkens wanneer de bijvulknop wordt gebruikt, neemt dit aantal met één af. Bij nul wordt een waarschuwing weergegeven zodat er tijdig een nieuw voorschrift kan worden aangevraagd. Laat op 0 staan om niet bij te houden.",
-          "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen."
+          "supply_unit": "De eenheid om deze voorraad te omschrijven. (tabletten, druppels, ml, spuiten, pennen enzovoort). Kies een eenheid of vul er zelf een in. Deze verschijnt naast de voorraad en de dosering, bijvoorbeeld ‘30 tabletten’. Laat leeg om alleen een getal te tonen.",
+          "supply_expiry": "Houdbaarheidsdatum (optioneel)",
+          "supply_lot": "Lotnummer (optioneel)",
+          "supply_expiry_warn_days": "Waarschuw een aantal dagen voordat de houdbaarheidsdatum verstrekt"
         }
       },
       "remove_supply": {
@@ -237,6 +253,7 @@
           "patient_type": "Soort patiënt",
           "notify": "Ontvanger van meldingen (persoon of groep)",
           "time_format": "Tijdsnotatie",
+          "alert_level": "Meldingsurgentie",
           "reset_time": "Dagelijkse resettijd",
           "nag_minutes": "Herinneringsvenster (hoeveelheid minuten na de dosis)",
           "nag_interval": "Herinnering herhalen om de (minuten)",
@@ -246,6 +263,7 @@
           "streak": "Reeks dagen met correcte inname"
         },
         "data_description": {
+          "alert_level": "Kies het urgentie niveau van alle meldingen. Standaard is 'default', 'Time-sensitive' speelt een geluid af en negeert focus mode, 'Critical' negeert stilmodus en niet storen (IOS heeft toestemming nodig voor kritische meldingen). Gebruik de 'reminder blueprint' om hier gebruik van te maken.",
           "nag_interval": "Gebruik een veelvoud van 5. elke vijf minuten wordt er voor een melding gekeken, andere waardes zullen minder consistent verstuurd worden.",
           "skip_buttons": "Voeg een knop toe aan doseringen met twee of meer medicijnen om een individueel medicijn over te slaan. De voorraad van het overgeslagen medicijn wordt niet verminderd. Standaard uitgeschakeld.",
           "plan_view": "Maak een dagplanning om een medicijndoos te vullen. Dit bevat een planningssensor en een getal om dagen te kiezen (0 = vandaag). De meegeleverde dashboards tonen per dag de medicijnen en hoeveelheden voor elk tijdstip. Standaard uitgeschakeld.",
