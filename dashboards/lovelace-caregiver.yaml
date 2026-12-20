@@ -323,9 +323,9 @@ views:
               {% set week = ['mon','tue','wed','thu','fri','sat','sun'] %}
               {% set sensors = states.sensor | selectattr('entity_id','search','_medications$') | selectattr('attributes.medications','defined') | selectattr('attributes.patient','defined') | list %}
               {% set medsw = states.switch | selectattr('attributes.medications','defined') | list %}
-              {% for s in sensors | sort(attribute='attributes.patient') %}
-              {%- set sw = medsw | selectattr('attributes.patient','eq',s.attributes.patient) | list | first %}
-              {%- set ptype = (sw.attributes.patient_type if sw else 'person') | default('person') %}
+              {% for s in sensors | selectattr('attributes.medications') | sort(attribute='attributes.patient') %}
+              {%- set swl = medsw | selectattr('attributes.patient','eq',s.attributes.patient) | list %}
+              {%- set ptype = (swl[0].attributes.patient_type if swl else 'person') | default('person') %}
               ### {{ {'dog':'🐕','cat':'🐈','person':'🧑','bird':'🐦','rabbit':'🐇','other':'🐾'}.get(ptype,'💊') }} {{ s.attributes.patient }}
               {% for m in s.attributes.medications %}
               - **{{ m.full_name or m.name }}**{% if m.brand %} ({{ m.brand }}){% endif %}{% if m.strength %} {{ m.strength }}{% endif %}{% if m.prescribed_for %}, for {{ m.prescribed_for }}{% endif %}{% if m.dosage %}, {{ m.dosage }}{% endif %}
