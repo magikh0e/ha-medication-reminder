@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.0] - 2026-12-19
+### Added
+- The **Dutch (nl)** translation is brought to full parity with 0.49.0. The strings added in that release (supply expiry, per-patient reminder urgency, and the as-needed cap window) are now translated, so the Dutch configuration screens match the current feature set. (Contributed by GitHub user VGrol, #85.)
+- The **Russian (ru)** translation is completed, with full coverage of the configuration screens. (Contributed by GitHub user interkom, #13.)
+- The **Swedish (sv)** translation is updated to cover the newer strings. (Contributed by GitHub user el97, #81.)
+
+### Fixed
+- The **Current medications** card in the example dashboards no longer renders as a blank card when a patient is kept but all of their doses are removed. The card's strict markdown template called `| first` on an empty sequence, which is a hard error under the frontend's strict rendering (and easy to miss, because Developer Tools, Template is not strict), and it took the whole card down. The card now skips a patient with no doses and reads the patient type only when a dose exists. Applied across all five example dashboards. (Reported and fixed by GitHub user andycastles, #84.)
+
+### Changed
+- The English wording for the as-needed **cap window** and **max doses** settings is clarified. (#13.)
+
+### Deprecated
+- The as-needed (mark-given) **switch is now disabled by default for new PRN doses** so they stop creating it. It never tracked anything for a PRN dose: supply, last-taken, the over-dose guard, undo, and adherence are all driven by the **Log dose** and **Undo last dose** buttons, so toggling the switch only flipped a persisted boolean that nothing acted on. Scheduled and relative doses are unaffected; the switch stays their mark-given control. Existing PRN doses keep their switch for now, and a future major release removes the PRN switch entirely. (#80.)
+
 ## [0.49.0] - 2026-12-08
 Run as betas 0.49.0b1 through b3 by opt-in testers, now promoted to stable. Thanks to GitHub user masasin for testing #70 and #72 on a real regimen.
 
