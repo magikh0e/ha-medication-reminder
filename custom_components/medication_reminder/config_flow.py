@@ -17,6 +17,9 @@ from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
     CONF_ANCHOR_DATE,
+    CONF_ARCHIVED,
+    CONF_ARCHIVED_AT,
+    CONF_ARCHIVED_REASON,
     ALERT_LEVEL_CRITICAL,
     ALERT_LEVEL_DEFAULT,
     ALERT_LEVEL_TIME_SENSITIVE,
@@ -112,6 +115,7 @@ from .const import (
     dose_min_interval_hours,
     expand_dose_times,
     partial_skip_meds,
+    relative_count,
     split_medications,
 )
 
@@ -485,7 +489,13 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
     ) -> config_entries.ConfigFlowResult:
         return self.async_show_menu(
             step_id="doses",
-            menu_options=["add_dose", "edit_dose", "remove_dose"],
+            menu_options=[
+                "add_dose",
+                "edit_dose",
+                "remove_dose",
+                "archive_dose",
+                "restore_dose",
+            ],
         )
 
     async def async_step_supplies(
@@ -779,6 +789,98 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(step_id="remove_dose", data_schema=schema)
 
+    async def async_step_archive_dose(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Archive a dose: take it out of the active set but keep its config.
+
+        The dose's entities are pruned (like Remove) so none linger as
+        "unavailable", but the dose stays in the stored list flagged as archived,
+        with an optional reason and the time it was archived, so Restore can bring
+        it back in one step. Supplies are untouched: an archived dose's medication
+        keeps its stock count, and (because the dose stays in the list) it still
+        satisfies the supply-matches-a-dose check.
+        """
+        doses = list(self._entry.options.get(CONF_DOSES, []))
+        active = [(i, d) for i, d in enumerate(doses) if not d.get(CONF_ARCHIVED)]
+        if not active:
+            return self.async_abort(reason="no_active_doses")
+        if user_input is not None:
+            idx = int(user_input["dose"])
+            reason = str(user_input.get(CONF_ARCHIVED_REASON, "") or "").strip()
+            dose = dict(doses[idx])
+            # Declutter first: remove the dose's entities so the reload does not
+            # leave them behind as "unavailable". Restore recreates them.
+            self._prune_dose_entity(dose)
+            dose[CONF_ARCHIVED] = True
+            dose[CONF_ARCHIVED_AT] = dt_util.now().isoformat()
+            if reason:
+                dose[CONF_ARCHIVED_REASON] = reason
+            else:
+                dose.pop(CONF_ARCHIVED_REASON, None)
+            doses[idx] = dose
+            options = dict(self._entry.options)
+            options[CONF_DOSES] = doses
+            return self.async_create_entry(title="", data=options)
+        choices = [
+            {"value": str(i), "label": f"{d[CONF_TIME]} - {d[CONF_MEDS]}"}
+            for i, d in active
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required("dose"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=choices,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(CONF_ARCHIVED_REASON): selector.TextSelector(),
+            }
+        )
+        return self.async_show_form(step_id="archive_dose", data_schema=schema)
+
+    async def async_step_restore_dose(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Restore an archived dose back into the active set.
+
+        Clears the archive flags; the options-flow reload recreates the dose's
+        entities. The existing duplicate-slug guard already counts archived doses,
+        so a colliding active dose could never have been added meanwhile.
+        """
+        doses = list(self._entry.options.get(CONF_DOSES, []))
+        archived = [(i, d) for i, d in enumerate(doses) if d.get(CONF_ARCHIVED)]
+        if not archived:
+            return self.async_abort(reason="no_archived_doses")
+        if user_input is not None:
+            idx = int(user_input["dose"])
+            dose = dict(doses[idx])
+            dose.pop(CONF_ARCHIVED, None)
+            dose.pop(CONF_ARCHIVED_REASON, None)
+            dose.pop(CONF_ARCHIVED_AT, None)
+            doses[idx] = dose
+            options = dict(self._entry.options)
+            options[CONF_DOSES] = doses
+            return self.async_create_entry(title="", data=options)
+
+        def _label(d: dict[str, Any]) -> str:
+            base = f"{d[CONF_TIME]} - {d[CONF_MEDS]}"
+            reason = str(d.get(CONF_ARCHIVED_REASON, "") or "").strip()
+            return f"{base} ({reason})" if reason else base
+
+        choices = [{"value": str(i), "label": _label(d)} for i, d in archived]
+        schema = vol.Schema(
+            {
+                vol.Required("dose"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=choices,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="restore_dose", data_schema=schema)
+
     async def async_step_edit_dose(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
@@ -903,6 +1005,12 @@ class MedicationReminderOptionsFlow(config_entries.OptionsFlow):
                     ids.add(("button", f"{eid}_skipbtn_{slug}_{slugify(med)}"))
             if include_all or self._entry.options.get(CONF_PAUSE_SWITCHES):
                 ids.add(("switch", f"{eid}_pause_{slug}"))
+        # A relative dose expands into one switch per daily leg, each its own
+        # entity id (..._r0, ..._r1, ...). The base slug alone misses them, so a
+        # full prune (remove / archive) and a leg-count edit enumerate the legs.
+        if include_all or stype == SCHEDULE_RELATIVE:
+            for pos in range(relative_count(dose)):
+                ids.add(("switch", f"{eid}_{slug}_r{pos}"))
         return ids
 
     def _prune_stale_dose_entities(

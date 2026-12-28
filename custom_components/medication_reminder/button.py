@@ -32,6 +32,7 @@ from homeassistant.util import slugify
 from .const import (
     CONF_ASK_UNITS,
     CONF_DOSES,
+    active_doses,
     CONF_DOSE_UNITS,
     CONF_MEDS,
     CONF_PATIENT,
@@ -65,7 +66,7 @@ async def async_setup_entry(
     """Create a refill button per supply, plus a log-dose button per PRN dose."""
     patient: str = entry.data[CONF_PATIENT]
     supplies: list[dict[str, Any]] = entry.options.get(CONF_SUPPLIES, [])
-    doses: list[dict[str, Any]] = entry.options.get(CONF_DOSES, [])
+    doses: list[dict[str, Any]] = active_doses(entry.options.get(CONF_DOSES, []))
 
     entities: list[ButtonEntity] = [
         MedicationRefillButton(

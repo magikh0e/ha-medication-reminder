@@ -70,6 +70,7 @@ from .const import (
     SERVICE_SKIP_TODAY,
     SERVICE_SNOOZE,
     clamp_snooze_minutes,
+    active_doses,
     expand_doses,
     is_due,
     normalize_skipped,
@@ -120,7 +121,7 @@ async def async_setup_entry(
     nag_minutes: int = entry.options.get(CONF_NAG_MINUTES, DEFAULT_NAG_MINUTES)
     nag_interval: int = entry.options.get(CONF_NAG_INTERVAL, DEFAULT_NAG_INTERVAL)
     time_format: str = entry.options.get(CONF_TIME_FORMAT, DEFAULT_TIME_FORMAT)
-    doses: list[dict[str, Any]] = entry.options.get(CONF_DOSES, [])
+    doses: list[dict[str, Any]] = active_doses(entry.options.get(CONF_DOSES, []))
     # Opt-in: add a pause toggle per scheduled dose (suspend a med until resumed).
     pause_enabled: bool = entry.options.get(CONF_PAUSE_SWITCHES, DEFAULT_PAUSE_SWITCHES)
 

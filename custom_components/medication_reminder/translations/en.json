@@ -26,7 +26,9 @@
       "no_doses": "Add a dose first. There are no doses to edit yet.",
       "no_medications": "Add a dose first. Medication detail attaches to a medication already used in one of this patient's doses.",
       "no_medication_detail": "Add medication detail first. There is nothing to edit yet.",
-      "no_supplies": "Track a supply first. There is nothing to edit yet."
+      "no_supplies": "Track a supply first. There is nothing to edit yet.",
+      "no_active_doses": "There are no active doses to archive.",
+      "no_archived_doses": "There are no archived doses to restore."
     },
     "error": {
       "duplicate_dose": "A dose with this time and these medications already exists. Use a different time, or combine them into one dose.",
@@ -49,7 +51,9 @@
         "menu_options": {
           "add_dose": "Add a dose",
           "edit_dose": "Edit a dose",
-          "remove_dose": "Remove a dose"
+          "remove_dose": "Remove a dose",
+          "archive_dose": "Archive a dose",
+          "restore_dose": "Restore an archived dose"
         }
       },
       "supplies": {
@@ -144,6 +148,23 @@
         "title": "Remove doses",
         "data": {
           "remove": "Doses to remove"
+        }
+      },
+      "archive_dose": {
+        "title": "Archive a dose",
+        "description": "Take a dose out of the active set and hide its entities, while keeping its settings so you can restore it later. The medication's supply count is left untouched. Scheduled and as-needed doses can both be archived.",
+        "data": {
+          "dose": "Dose to archive",
+          "archived_reason": "Reason (optional)"
+        },
+        "data_description": {
+          "archived_reason": "A short note on why it was archived, e.g. \"switched to a new prescription\". Shown next to the dose in the restore list."
+        }
+      },
+      "restore_dose": {
+        "title": "Restore an archived dose",
+        "data": {
+          "dose": "Dose to restore"
         }
       },
       "add_supply": {

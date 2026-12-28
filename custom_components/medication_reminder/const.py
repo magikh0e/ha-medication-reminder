@@ -98,6 +98,15 @@ DEFAULT_DOSE_UNITS = 0.0
 CONF_ASK_UNITS = "ask_units"
 DEFAULT_ASK_UNITS = False
 
+# Archive (soft-delete) a dose: take it fully out of the active set (no entities,
+# not due, not in the plan/streak/current-medications) while keeping its config
+# so it can be restored in one step. Distinct from Pause, which keeps the entity
+# present but inactive. `archived_reason` is optional free text; `archived_at` is
+# an ISO timestamp of when it was archived. A dose without `archived` is active.
+CONF_ARCHIVED = "archived"
+CONF_ARCHIVED_REASON = "archived_reason"
+CONF_ARCHIVED_AT = "archived_at"
+
 # Supply / refill tracking (per medication).
 CONF_SUPPLIES = "supplies"
 CONF_SUPPLY_MED = "supply_med"
@@ -494,6 +503,18 @@ def relative_due_at(prev_given_at, offset_hours):
     except (TypeError, ValueError):
         hours = 0.0
     return (base + timedelta(hours=hours)).isoformat()
+
+
+def active_doses(doses):
+    """The doses that are not archived.
+
+    Archived doses stay in the stored list (so they can be restored and still
+    count toward the supply-match check) but are filtered out everywhere active
+    behaviour is driven: entity creation, due/next-dose, the pill-box plan, the
+    adherence streak, and the current-medications summary. A dose with no
+    ``archived`` flag (or a falsy one) is active.
+    """
+    return [d for d in (doses or []) if not d.get(CONF_ARCHIVED)]
 
 
 def expand_doses(doses):

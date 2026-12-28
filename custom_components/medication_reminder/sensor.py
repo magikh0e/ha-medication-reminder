@@ -34,6 +34,7 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_DOSES,
+    active_doses,
     CONF_MEDICATIONS,
     CONF_MEDS,
     CONF_PATIENT,
@@ -81,7 +82,7 @@ async def async_setup_entry(
 ) -> None:
     """Create the next-dose sensor, plus last-taken and doses-today per PRN dose."""
     patient: str = entry.data[CONF_PATIENT]
-    doses: list[dict[str, Any]] = entry.options.get(CONF_DOSES, [])
+    doses: list[dict[str, Any]] = active_doses(entry.options.get(CONF_DOSES, []))
     reset_time: str = entry.options.get(CONF_RESET_TIME, DEFAULT_RESET_TIME)
     entities: list[SensorEntity] = [
         MedicationNextDoseSensor(entry, patient),
@@ -115,7 +116,9 @@ class MedicationNextDoseSensor(SensorEntity):
     _attr_icon = "mdi:clock-time-four-outline"
 
     def __init__(self, entry: ConfigEntry, patient: str) -> None:
-        self._doses: list[dict[str, Any]] = entry.options.get(CONF_DOSES, [])
+        self._doses: list[dict[str, Any]] = active_doses(
+            entry.options.get(CONF_DOSES, [])
+        )
         self._patient = patient
         self._value: datetime | None = None
         self._meds: str | None = None
@@ -578,7 +581,7 @@ class MedicationsSensor(SensorEntity):
     def __init__(self, entry: ConfigEntry, patient: str) -> None:
         self._patient = patient
         self._meds = current_medications(
-            entry.options.get(CONF_DOSES, []),
+            active_doses(entry.options.get(CONF_DOSES, [])),
             entry.options.get(CONF_MEDICATIONS, []),
         )
         self._attr_name = "Medications"
@@ -618,7 +621,7 @@ class MedicationPlanSensor(SensorEntity):
     def __init__(self, entry: ConfigEntry, patient: str) -> None:
         self._entry = entry
         self._patient = patient
-        self._doses = entry.options.get(CONF_DOSES, [])
+        self._doses = active_doses(entry.options.get(CONF_DOSES, []))
         self._supplies = entry.options.get(CONF_SUPPLIES, [])
         self._details = entry.options.get(CONF_MEDICATIONS, [])
         self._offset_unique_id = f"{entry.entry_id}_planoffset"

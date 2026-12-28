@@ -52,6 +52,7 @@ from .const import (
     CONF_ASK_UNITS,
     CONF_PLAN_VIEW,
     CONF_DOSES,
+    active_doses,
     CONF_DOSE_UNITS,
     CONF_MEDS,
     CONF_PATIENT,
@@ -122,7 +123,7 @@ async def async_setup_entry(
     # "ask for amount when marking"; the mark reads it to decrement by the amount
     # actually taken. PRN doses honour it the same way a scheduled dose does: the
     # dose switch's mark path reads this number regardless of schedule type.
-    for dose in entry.options.get(CONF_DOSES, []):
+    for dose in active_doses(entry.options.get(CONF_DOSES, [])):
         if not dose.get(CONF_ASK_UNITS):
             continue
         entities.append(
