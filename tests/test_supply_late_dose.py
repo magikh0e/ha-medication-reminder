@@ -128,3 +128,15 @@ def test_dose_before_its_start_date_does_not_deduct(modules):
         dose_state(modules, [_weekday_name(modules, -1)], anchor_date="2027-01-01"),
     )
     assert supply.native_value == 12
+
+
+def test_paused_dose_does_not_deduct(modules):
+    # A paused (suspended) dose is inert: even marked given (from an NFC tag, an
+    # automation, or a dashboard that still lists it), it must not decrement
+    # supply, matching the pause contract and the status sensors that exclude it.
+    supply = make_supply(modules)
+    mark(
+        supply,
+        dose_state(modules, [_weekday_name(modules, 0)], paused=True),
+    )
+    assert supply.native_value == 12

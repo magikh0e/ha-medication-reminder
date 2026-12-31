@@ -544,6 +544,14 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
             return None
         if med_skipped(attrs.get("skipped"), self._med):
             return None
+        # A paused (suspended) dose is inert and never decrements supply, to
+        # honour the pause contract ("no supply counted while paused") and match
+        # the status sensors, which exclude paused doses. Covers both the live
+        # mark and the startup catch-up, so a mark arriving by any route (an NFC
+        # tag, an automation, or a dashboard that still lists a paused dose) is
+        # not counted.
+        if attrs.get("paused"):
+            return None
         day = med_day(dt_util.now(), self._reset_time)
         if not in_schedule_window(attrs, day):
             return None
