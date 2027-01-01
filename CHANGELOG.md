@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2027-01-01
+Run as beta 0.51.0b1, now promoted to stable.
+
+### Added
+- You can now **archive a dose** you are done with, without losing its record. Archiving is a soft delete: the dose stops creating entities and drops out of everything that reads the active set, so it is no longer due, planned in the pill-box, counted in the current-medications summary, or part of the adherence streak, but it stays in your configuration so you can bring it back later. Its medication's supply is left exactly as it was, both the count and the supply-matches-a-dose check, so no Repairs warning appears. Find it under Configure, Doses: **Archive a dose** lists your active doses with an optional reason to note why, and **Restore an archived dose** brings one back, recreating its entities on the next reload. This is separate from Pause, which quiets a dose temporarily while keeping its entities; archive retires it and removes its entities until you restore it. (Requested by GitHub user Jurich2004, #59.)
+
+### Fixed
+- A **paused dose no longer shows up as due or decrements supply.** When a dose was paused, the example dashboards still listed it as a due, tappable dose and counted it in the day's total, and marking it given would bring that medication's supply down, even though the status sensors correctly treated a paused dose as not due. A paused dose is now left out of the dashboards' doses-today summary and the mark-given controls, and it never decrements supply by any route (a dashboard tap, an NFC tag, or an automation). If you do not pause doses, this did not affect you.
+
 ## [0.50.0] - 2026-12-19
 ### Added
 - The **Dutch (nl)** translation is brought to full parity with 0.49.0. The strings added in that release (supply expiry, per-patient reminder urgency, and the as-needed cap window) are now translated, so the Dutch configuration screens match the current feature set. (Contributed by GitHub user VGrol, #85.)
