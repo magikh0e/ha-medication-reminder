@@ -57,7 +57,7 @@ cards:
               {% set week = ['mon','tue','wed','thu','fri','sat','sun'] %}
               {% set show_patient = (states.switch | selectattr('attributes.medications','defined') | map(attribute='attributes.patient') | unique | list | length) > 1 %}
               {% set ns = namespace(meds=[]) %}
-              {% for s in states.switch if s.attributes.medications is defined and s.attributes.get('scheduled_today', today in (s.attributes.days or week)) %}
+              {% for s in states.switch if s.attributes.medications is defined and s.attributes.get('scheduled_today', today in (s.attributes.days or week)) and not s.attributes.get('paused') %}
               {% set ns.meds = ns.meds + [s] %}
               {% endfor %}
               {% set given = ns.meds | selectattr('state','eq','on') | list %}
@@ -127,7 +127,7 @@ cards:
               template: >
                 {% set today = ['mon','tue','wed','thu','fri','sat','sun'][now().weekday()] %}
                 {% for s in states.switch if s.attributes.medications is defined
-                   and s.attributes.get('scheduled_today', today in (s.attributes.days or ['mon','tue','wed','thu','fri','sat','sun'])) %}
+                   and s.attributes.get('scheduled_today', today in (s.attributes.days or ['mon','tue','wed','thu','fri','sat','sun'])) and not s.attributes.get('paused') %}
                 {{ s.entity_id }}
                 {% endfor %}
             sort:
@@ -182,7 +182,7 @@ cards:
                    | selectattr('attributes.medications','eq', b.attributes.medications)
                    | list | first %}
                 {% if sw and sw.state == 'off'
-                   and sw.attributes.get('scheduled_today', today in (sw.attributes.days or ['mon','tue','wed','thu','fri','sat','sun'])) %}
+                   and sw.attributes.get('scheduled_today', today in (sw.attributes.days or ['mon','tue','wed','thu','fri','sat','sun'])) and not sw.attributes.get('paused') %}
                 {{ b.entity_id }}
                 {% endif %}
                 {% endfor %}

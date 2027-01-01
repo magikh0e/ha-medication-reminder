@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     CONF_DOSES,
+    active_doses,
     CONF_MEDS,
     CONF_PATIENT,
     CONF_TIME,
@@ -60,7 +61,7 @@ class MedicationCalendar(CalendarEntity):
     def _build_events(self, start: datetime, end: datetime) -> list[CalendarEvent]:
         """Dose events that overlap the [start, end) window."""
         events: list[CalendarEvent] = []
-        for dose in self._entry.options.get(CONF_DOSES, []):
+        for dose in active_doses(self._entry.options.get(CONF_DOSES, [])):
             try:
                 hour, minute = (int(p) for p in str(dose.get(CONF_TIME)).split(":")[:2])
             except (ValueError, AttributeError, TypeError):

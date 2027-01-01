@@ -52,6 +52,7 @@ from .const import (
     CONF_ASK_UNITS,
     CONF_PLAN_VIEW,
     CONF_DOSES,
+    active_doses,
     CONF_DOSE_UNITS,
     CONF_MEDS,
     CONF_PATIENT,
@@ -122,7 +123,7 @@ async def async_setup_entry(
     # "ask for amount when marking"; the mark reads it to decrement by the amount
     # actually taken. PRN doses honour it the same way a scheduled dose does: the
     # dose switch's mark path reads this number regardless of schedule type.
-    for dose in entry.options.get(CONF_DOSES, []):
+    for dose in active_doses(entry.options.get(CONF_DOSES, [])):
         if not dose.get(CONF_ASK_UNITS):
             continue
         entities.append(
@@ -542,6 +543,14 @@ class MedicationSupplyNumber(NumberEntity, RestoreEntity):
         if meds is None or not meds_contains(meds, self._med):
             return None
         if med_skipped(attrs.get("skipped"), self._med):
+            return None
+        # A paused (suspended) dose is inert and never decrements supply, to
+        # honour the pause contract ("no supply counted while paused") and match
+        # the status sensors, which exclude paused doses. Covers both the live
+        # mark and the startup catch-up, so a mark arriving by any route (an NFC
+        # tag, an automation, or a dashboard that still lists a paused dose) is
+        # not counted.
+        if attrs.get("paused"):
             return None
         day = med_day(dt_util.now(), self._reset_time)
         if not in_schedule_window(attrs, day):

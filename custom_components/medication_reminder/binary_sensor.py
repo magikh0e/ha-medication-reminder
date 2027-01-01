@@ -30,6 +30,7 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_DOSES,
+    active_doses,
     CONF_MEDS,
     CONF_NOTIFY,
     CONF_PATIENT,
@@ -95,7 +96,7 @@ async def async_setup_entry(
             entities.append(SuppliesExpiringBinarySensor(entry, patient, notify_target))
     # Over-dose guard: one per as-needed (PRN) dose that sets a minimum interval
     # between doses or a daily cap.
-    for dose in entry.options.get(CONF_DOSES, []):
+    for dose in active_doses(entry.options.get(CONF_DOSES, [])):
         if (dose.get(CONF_SCHEDULE_TYPE) or "") != SCHEDULE_PRN:
             continue
         min_interval = dose_min_interval_hours(dose)
